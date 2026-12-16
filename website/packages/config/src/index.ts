@@ -137,8 +137,32 @@ export type TangoConfig = z.infer<typeof envSchema>;
 export function getConfig(
   overrides?: Record<string, string | undefined>
 ): TangoConfig {
+  const isVercelServerless =
+    (overrides?.VERCEL ?? process.env.VERCEL) === "1" ||
+    Boolean(overrides?.VERCEL ?? process.env.VERCEL);
+  const vercelHost =
+    overrides?.VERCEL_PROJECT_PRODUCTION_URL ??
+    process.env.VERCEL_PROJECT_PRODUCTION_URL ??
+    overrides?.VERCEL_URL ??
+    process.env.VERCEL_URL;
+
   const raw = {
     ...process.env,
+    ...(isVercelServerless && !process.env.DATABASE_URL && !overrides?.DATABASE_URL
+      ? { DATABASE_URL: "pglite:///tmp/tango-pglite" }
+      : {}),
+    ...(isVercelServerless &&
+    !process.env.STORAGE_LOCAL_DIR &&
+    !process.env.LOCAL_STORAGE_PATH &&
+    !overrides?.STORAGE_LOCAL_DIR
+      ? { STORAGE_LOCAL_DIR: "/tmp/tango-storage" }
+      : {}),
+    ...(isVercelServerless &&
+    vercelHost &&
+    !process.env.APP_URL &&
+    !overrides?.APP_URL
+      ? { APP_URL: `https://${vercelHost}` }
+      : {}),
     ...(process.env.LOCAL_STORAGE_PATH && !overrides?.STORAGE_LOCAL_DIR
       ? { STORAGE_LOCAL_DIR: process.env.LOCAL_STORAGE_PATH }
       : {}),
@@ -181,6 +205,19 @@ export function getWorkspaceRoot(): string {
     return process.env.TANGO_WORKSPACE_ROOT;
   }
 
+  const fsMod =
+    typeof process !== "undefined" && typeof process.getBuiltinModule === "function"
+      ? (process.getBuiltinModule("node:fs") as
+          | { existsSync?: (target: string) => boolean }
+          | undefined)
+      : undefined;
+  const pathMod =
+    typeof process !== "undefined" && typeof process.getBuiltinModule === "function"
+      ? (process.getBuiltinModule("node:path") as
+          | { join?: (...segments: string[]) => string }
+          | undefined)
+      : undefined;
+
   try {
     if (
       typeof import.meta !== "undefined" &&
@@ -192,7 +229,7 @@ export function getWorkspaceRoot(): string {
         ? filePath.slice(1)
         : filePath;
       const fromModule = extractMonorepoRootFromPath(normalizedFilePath);
-      if (fromModule) {
+      if (fromModule && (!fsMod?.existsSync || fsMod.existsSync(fromModule))) {
         return fromModule;
       }
     }
@@ -202,27 +239,19 @@ export function getWorkspaceRoot(): string {
 
   const cwd = process.cwd();
   const fromCwd = extractMonorepoRootFromPath(cwd);
-  if (fromCwd) {
+  if (fromCwd && (!fsMod?.existsSync || fsMod.existsSync(fromCwd))) {
     return fromCwd;
   }
 
-  if (typeof process !== "undefined" && typeof process.getBuiltinModule === "function") {
-    const fsMod = process.getBuiltinModule("node:fs") as
-      | { existsSync?: (target: string) => boolean }
-      | undefined;
-    const pathMod = process.getBuiltinModule("node:path") as
-      | { join?: (...segments: string[]) => string }
-      | undefined;
-    if (fsMod?.existsSync && pathMod?.join) {
-      if (fsMod.existsSync(pathMod.join(cwd, "pnpm-workspace.yaml"))) {
-        return cwd;
-      }
-      const nestedWebsite = pathMod.join(cwd, "website");
-      if (
-        fsMod.existsSync(pathMod.join(nestedWebsite, "pnpm-workspace.yaml"))
-      ) {
-        return nestedWebsite;
-      }
+  if (fsMod?.existsSync && pathMod?.join) {
+    if (fsMod.existsSync(pathMod.join(cwd, "pnpm-workspace.yaml"))) {
+      return cwd;
+    }
+    const nestedWebsite = pathMod.join(cwd, "website");
+    if (
+      fsMod.existsSync(pathMod.join(nestedWebsite, "pnpm-workspace.yaml"))
+    ) {
+      return nestedWebsite;
     }
   }
 

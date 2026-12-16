@@ -1,3 +1,9 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const monorepoRoot = path.resolve(__dirname, "../..");
+
 /** @type {import('next').NextConfig} */
 const hasPlausible = Boolean(
   process.env.NEXT_PUBLIC_PLAUSIBLE_DOMAIN &&
@@ -26,6 +32,16 @@ const cspDirectives = [
 
 const nextConfig = {
   ...(process.env.NEXT_STANDALONE === "1" ? { output: "standalone" } : {}),
+  outputFileTracingRoot: monorepoRoot,
+  outputFileTracingIncludes: {
+    "/*": [
+      "../../packages/db/src/migrations/*.sql",
+      "../../node_modules/@electric-sql/pglite/dist/postgres.wasm",
+      "../../node_modules/@electric-sql/pglite/dist/postgres.data",
+      "../../node_modules/@electric-sql/pglite/dist/postgres.cjs",
+      "../../node_modules/@electric-sql/pglite/dist/postgres.js",
+    ],
+  },
   transpilePackages: [
     "@tango/config",
     "@tango/domain",

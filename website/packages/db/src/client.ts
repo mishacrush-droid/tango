@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
@@ -8,17 +9,45 @@ import { drizzle as drizzleNodePg, type NodePgDatabase } from "drizzle-orm/node-
 import pg from "pg";
 import { sql } from "drizzle-orm";
 import { getConfig, getWorkspaceRoot } from "@tango/config";
+import { BUNDLED_SCHEMA_MIGRATIONS } from "./bundled-migrations";
 import * as schema from "./schema";
 
 export type TangoDb = PgliteDatabase<typeof schema> | NodePgDatabase<typeof schema>;
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-function resolveMigrationsDir(): string {
-  const localDir = path.join(__dirname, "migrations");
-  if (fs.existsSync(localDir)) {
-    return localDir;
+function resolveModuleDir(): string | null {
+  try {
+    if (
+      typeof import.meta !== "undefined" &&
+      typeof import.meta.url === "string" &&
+      import.meta.url.startsWith("file:")
+    ) {
+      return path.dirname(fileURLToPath(import.meta.url));
+    }
+  } catch {
+    // Bundled server environments may rewrite import.meta.url
   }
-  return path.join(getWorkspaceRoot(), "packages", "db", "src", "migrations");
+  return null;
+}
+
+function resolveMigrationsDir(): string | null {
+  const moduleDir = resolveModuleDir();
+  if (moduleDir) {
+    const localDir = path.join(moduleDir, "migrations");
+    if (fs.existsSync(localDir)) {
+      return localDir;
+    }
+  }
+  const workspaceDir = path.join(
+    getWorkspaceRoot(),
+    "packages",
+    "db",
+    "src",
+    "migrations"
+  );
+  if (fs.existsSync(workspaceDir)) {
+    return workspaceDir;
+  }
+  return null;
 }
 
 declare global {
@@ -166,28 +195,32 @@ export async function applySchemaMigrations(db: TangoDb): Promise<void> {
   `);
 
   const migrationsDir = resolveMigrationsDir();
-  const migrationFiles = fs
-    .readdirSync(migrationsDir)
-    .filter((file) => file.endsWith(".sql"))
-    .sort((a, b) => a.localeCompare(b));
+  const migrationEntries: ReadonlyArray<{ version: string; sql: string }> =
+    migrationsDir
+      ? fs
+          .readdirSync(migrationsDir)
+          .filter((file) => file.endsWith(".sql"))
+          .sort((a, b) => a.localeCompare(b))
+          .map((filename) => ({
+            version: filename.replace(/\.sql$/, ""),
+            sql: fs.readFileSync(path.join(migrationsDir, filename), "utf8"),
+          }))
+      : BUNDLED_SCHEMA_MIGRATIONS;
 
-  for (const filename of migrationFiles) {
-    const fullPath = path.join(migrationsDir, filename);
-    const migrationSql = fs.readFileSync(fullPath, "utf8");
+  for (const entry of migrationEntries) {
     const checksum = crypto
       .createHash("sha256")
-      .update(migrationSql, "utf8")
+      .update(entry.sql, "utf8")
       .digest("hex");
-    const statements = splitSqlStatementsRespectingDollarQuotes(migrationSql);
+    const statements = splitSqlStatementsRespectingDollarQuotes(entry.sql);
 
     for (const stmt of statements) {
       await db.execute(sql.raw(stmt));
     }
 
-    const version = filename.replace(/\.sql$/, "");
     await db.execute(sql`
       INSERT INTO schema_migrations (version, checksum, applied_at)
-      VALUES (${version}, ${checksum}, NOW())
+      VALUES (${entry.version}, ${checksum}, NOW())
       ON CONFLICT (version) DO UPDATE SET checksum = EXCLUDED.checksum
     `);
   }
@@ -226,12 +259,38 @@ export async function createDatabaseConnection(
 
   const relPath = dbUrl.replace(/^pglite:\/\//, "");
   const root = getWorkspaceRoot();
-  const fullDataDir = path.isAbsolute(relPath)
+  let fullDataDir = path.isAbsolute(relPath)
     ? relPath
     : path.resolve(root, relPath);
-  fs.mkdirSync(path.dirname(fullDataDir), { recursive: true });
 
-  const pglite = new PGlite(fullDataDir);
+  try {
+    fs.mkdirSync(path.dirname(fullDataDir), { recursive: true });
+  } catch {
+    fullDataDir = path.join(os.tmpdir(), "tango-pglite");
+    fs.mkdirSync(path.dirname(fullDataDir), { recursive: true });
+  }
+
+  let pglite: PGlite;
+  try {
+    pglite = await PGlite.create(fullDataDir);
+  } catch {
+    // Recover from stale postmaster.pid after a serverless container recycle or read-only dir
+    try {
+      const stalePid = path.join(fullDataDir, "postmaster.pid");
+      if (fs.existsSync(stalePid)) {
+        fs.unlinkSync(stalePid);
+      }
+      pglite = await PGlite.create(fullDataDir);
+    } catch {
+      const isolatedTmpDir = path.join(
+        os.tmpdir(),
+        `tango-pglite-${process.pid}`
+      );
+      fs.mkdirSync(path.dirname(isolatedTmpDir), { recursive: true });
+      pglite = await PGlite.create(isolatedTmpDir);
+    }
+  }
+
   const db = drizzlePglite(pglite, { schema });
   await applySchemaMigrations(db);
   return db;

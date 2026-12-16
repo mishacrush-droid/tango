@@ -2,10 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { getWorkspaceRoot } from "@tango/config";
+import { getConfig, getWorkspaceRoot } from "@tango/config";
 import { BUNDLED_SAMPLE_CONTRACTS } from "@tango/ai";
 import {
   AuthorizationError,
+  BUNDLED_SCHEMA_MIGRATIONS,
   createDatabaseConnection,
   resetAndSeedDemoDatabase,
   TangoApplicationService,
@@ -223,5 +224,33 @@ describe("Launch Readiness Gate — Zero Demo Jargon, Sandbox Tenant Isolation &
     expect(
       allEmails.some((m) => m.category === "PILOT_LEAD_ALERT")
     ).toBe(true);
+  });
+
+  it("4. keeps bundled serverless SQL migrations byte-identical to migrations/*.sql and defaults Vercel serverless paths to /tmp", () => {
+    const root = getWorkspaceRoot();
+    const migrationsDir = path.join(root, "packages", "db", "src", "migrations");
+    const diskFiles = fs
+      .readdirSync(migrationsDir)
+      .filter((f) => f.endsWith(".sql"))
+      .sort((a, b) => a.localeCompare(b));
+
+    expect(BUNDLED_SCHEMA_MIGRATIONS.map((m) => m.filename)).toEqual(diskFiles);
+    for (const entry of BUNDLED_SCHEMA_MIGRATIONS) {
+      const diskSql = fs.readFileSync(
+        path.join(migrationsDir, entry.filename),
+        "utf8"
+      );
+      expect(entry.sql).toBe(diskSql);
+    }
+
+    const vercelCfg = getConfig({
+      VERCEL: "1",
+      VERCEL_PROJECT_PRODUCTION_URL: "website-mks-projects-f8cd0e06.vercel.app",
+    });
+    expect(vercelCfg.DATABASE_URL).toBe("pglite:///tmp/tango-pglite");
+    expect(vercelCfg.STORAGE_LOCAL_DIR).toBe("/tmp/tango-storage");
+    expect(vercelCfg.APP_URL).toBe(
+      "https://website-mks-projects-f8cd0e06.vercel.app"
+    );
   });
 });

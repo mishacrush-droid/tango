@@ -1,4 +1,5 @@
 export * from "./schema";
+export * from "./bundled-migrations";
 export * from "./client";
 export * from "./crypto-tokens";
 export * from "./service";

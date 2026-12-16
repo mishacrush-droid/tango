@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { getConfig, getWorkspaceRoot } from "@tango/config";
 import {
@@ -306,10 +307,17 @@ export class LocalPrivateStorageProvider implements StorageProvider {
     const root = getWorkspaceRoot();
     const cfg = getConfig();
     const targetDir = customBaseDir ?? cfg.STORAGE_LOCAL_DIR;
-    this.baseDir = path.isAbsolute(targetDir)
+    const candidateDir = path.isAbsolute(targetDir)
       ? targetDir
       : path.resolve(root, targetDir);
-    fs.mkdirSync(this.baseDir, { recursive: true });
+    try {
+      fs.mkdirSync(candidateDir, { recursive: true });
+      this.baseDir = candidateDir;
+    } catch {
+      const tmpFallbackDir = path.join(os.tmpdir(), "tango-storage");
+      fs.mkdirSync(tmpFallbackDir, { recursive: true });
+      this.baseDir = tmpFallbackDir;
+    }
   }
 
   private resolveSafePath(storageKey: string): string {
