@@ -1,8 +1,15 @@
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const monorepoRoot = path.resolve(__dirname, "../..");
+const repoRootCandidate = path.resolve(__dirname, "../../..");
+const tracingRoot =
+  process.env.NEXT_STANDALONE === "1" ||
+  !fs.existsSync(path.join(repoRootCandidate, "website", "package.json"))
+    ? monorepoRoot
+    : repoRootCandidate;
 
 /** @type {import('next').NextConfig} */
 const hasPlausible = Boolean(
@@ -32,7 +39,7 @@ const cspDirectives = [
 
 const nextConfig = {
   ...(process.env.NEXT_STANDALONE === "1" ? { output: "standalone" } : {}),
-  outputFileTracingRoot: monorepoRoot,
+  outputFileTracingRoot: tracingRoot,
   outputFileTracingIncludes: {
     "/*": [
       "../../packages/db/src/migrations/*.sql",
