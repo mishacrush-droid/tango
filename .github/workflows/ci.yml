@@ -1,0 +1,83 @@
+name: Tango Séquestre CI (Stage 1 Regression + Stage 2 Commercial Foundation)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: website
+
+env:
+  NODE_ENV: test
+  TANGO_ENV_TIER: ci_test
+  TANGO_DEMO_MODE: "true"
+  PAYMENTS_MODE: simulated
+  PSP_PROVIDER: simulated
+  KYC_PROVIDER: simulated
+  STORAGE_DRIVER: local
+  FEE_COLLECTION_ENABLED: "false"
+  ESIGNATURE_ENABLED: "false"
+  ORDINARY_INVOICE_ISSUANCE_ENABLED: "false"
+  AI_PROVIDER: mock
+  AI_ALLOW_REAL_DOCUMENTS: "false"
+
+jobs:
+  verify-and-build:
+    name: Lint, Typecheck, Unit/DB/AI Eval & Compiled Builds (Web + Worker)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies cleanly
+        run: npm ci
+
+      - name: Run architectural & secret/any lint checks
+        run: npm run lint
+
+      - name: Run strict TypeScript project build checks
+        run: npm run typecheck
+
+      - name: Run Stage 1 + Stage 2 unit, PostgreSQL DB, security & AI golden-set tests
+        run: npm test
+
+      - name: Build production web app and compiled worker bundle
+        run: npm run build
+
+      - name: Smoke-run compiled production worker (zero tsx)
+        run: node ./apps/worker/dist/index.mjs --once
+        env:
+          DATABASE_URL: memory://
+
+  playwright-e2e:
+    name: Browser E2E Regression & Stage 2 UAT
+    runs-on: ubuntu-latest
+    needs: verify-and-build
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Execute Stage 1 (12 journeys) + Stage 2 UAT Playwright suites
+        run: npm run test:e2e

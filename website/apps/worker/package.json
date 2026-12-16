@@ -1,0 +1,12 @@
+{
+  "name": "@tango/worker",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node ../../scripts/build-worker.mjs",
+    "start": "node ./dist/index.mjs",
+    "dev": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit"
+  }
+}

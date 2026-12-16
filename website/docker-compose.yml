@@ -1,0 +1,29 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: tango-stage1-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tango
+      POSTGRES_PASSWORD: tango_dev_password
+      POSTGRES_DB: tango_stage1
+    ports:
+      - "5432:5432"
+    volumes:
+      - tango_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tango -d tango_stage1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: tango-stage1-mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+volumes:
+  tango_pgdata:

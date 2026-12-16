@@ -1,0 +1,45 @@
+# Dependencies
+node_modules/
+**/node_modules/
+.pnpm-store/
+
+# Next.js & Compiled Build Outputs
+.next/
+**/.next/
+out/
+dist/
+**/dist/
+build/
+
+# Local Databases, PGlite & Private Storage
+.data/
+**/.data/
+*.sqlite
+*.db
+
+# Test & Playwright Artifacts
+test-results/
+**/test-results/
+playwright-report/
+**/playwright-report/
+blob-report/
+coverage/
+
+# Environment & Secrets (keep .env.example committed)
+.env
+.env.local
+.env.*.local
+**/.env
+**/.env.local
+**/.env.*.local
+!.env.example
+!**/.env.example
+
+# TypeScript & OS Metadata
+*.tsbuildinfo
+**/*.tsbuildinfo
+.DS_Store
+**/.DS_Store
+*.log
+npm-debug.log*
+pnpm-debug.log*

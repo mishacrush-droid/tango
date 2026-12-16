@@ -1,0 +1,35 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "resolveJsonModule": true,
+    "allowJs": false,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "forceConsistentCasingInFileNames": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./apps/web/src/*"],
+      "@tango/config": ["./packages/config/src/index.ts"],
+      "@tango/domain": ["./packages/domain/src/index.ts"],
+      "@tango/db": ["./packages/db/src/index.ts"],
+      "@tango/ledger": ["./packages/ledger/src/index.ts"],
+      "@tango/payments": ["./packages/payments/src/index.ts"],
+      "@tango/ai": ["./packages/ai/src/index.ts"],
+      "@tango/notifications": ["./packages/notifications/src/index.ts"],
+      "@tango/storage": ["./packages/storage/src/index.ts"],
+      "@tango/ui": ["./packages/ui/src/index.tsx"],
+      "@tango/testing": ["./packages/testing/src/index.ts"]
+    }
+  }
+}

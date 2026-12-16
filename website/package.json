@@ -1,0 +1,54 @@
+{
+  "name": "tango-website-monorepo",
+  "version": "0.2.0",
+  "private": true,
+  "packageManager": "pnpm@10.6.1",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "node ./scripts/dev.mjs",
+    "dev:worker": "tsx apps/worker/src/index.ts",
+    "build": "npm --workspace @tango/web run build && node ./scripts/build-worker.mjs",
+    "build:worker": "node ./scripts/build-worker.mjs",
+    "start": "node ./scripts/start.mjs",
+    "start:worker": "node ./apps/worker/dist/index.mjs",
+    "lint": "node ./scripts/lint.mjs",
+    "typecheck": "tsc --build tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "db:migrate": "tsx packages/db/src/cli/migrate.ts",
+    "db:seed": "tsx packages/db/src/cli/seed.ts",
+    "db:reset": "tsx packages/db/src/cli/seed.ts --reset"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.2.17",
+    "autoprefixer": "^10.4.20",
+    "clsx": "^2.1.1",
+    "drizzle-orm": "^0.40.0",
+    "lucide-react": "^0.477.0",
+    "next": "^15.2.1",
+    "pg": "^8.13.3",
+    "postcss": "^8.5.3",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "tailwind-merge": "^3.0.2",
+    "tailwindcss": "^3.4.17",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.51.0",
+    "@types/node": "^22.13.9",
+    "@types/pg": "^8.11.11",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "drizzle-kit": "^0.30.5",
+    "eslint": "^9.21.0",
+    "pnpm": "^10.6.1",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2",
+    "vitest": "^3.0.7"
+  }
+}

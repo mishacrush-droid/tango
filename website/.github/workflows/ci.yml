@@ -1,0 +1,23 @@
+# Mirror reference — canonical root-discoverable CI workflow lives at `/.github/workflows/ci.yml`
+# with `defaults.run.working-directory: website`.
+name: Tango Website Standalone CI
+
+on:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: node ./apps/worker/dist/index.mjs --once
+        env:
+          DATABASE_URL: memory://

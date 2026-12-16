@@ -1,0 +1,385 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Core Tango Editorial Fintech Palette */
+  --tango-navy: #1F2440;
+  --tango-ink: #1F2440;
+  --tango-ivory: #FAF6F0;
+  --tango-alabaster: #FAF8F5;
+  --tango-surface: #FFFFFF;
+  --tango-coral: #E85D3D;
+  --tango-copper: #D14C2D;
+  --tango-peach: #F2B880;
+  --tango-slate: #6B7290;
+  --tango-mist: #A8ADC4;
+  --tango-beige: #E0D7C9;
+  --tango-emerald: #065F46;
+
+  /* Hairlines, Elevations & Motion Curves */
+  --tango-border: rgba(31, 36, 64, 0.16);
+  --tango-border-strong: rgba(31, 36, 64, 0.28);
+  --tango-shadow-resting: 0 1px 2px rgba(31, 36, 64, 0.04),
+    0 1px 1px rgba(31, 36, 64, 0.02);
+  --tango-shadow-elevated: 0 10px 26px -10px rgba(31, 36, 64, 0.12),
+    0 2px 6px -2px rgba(31, 36, 64, 0.05);
+  --tango-shadow-vault: 0 14px 32px -12px rgba(31, 36, 64, 0.28);
+  --tango-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Font Stacks (CSP-safe local + metric-compatible system fallbacks) */
+  --font-editorial: "Oranienbaum", "Iowan Old Style", "Palatino Linotype",
+    Georgia, "Times New Roman", serif;
+  --font-sans: "Liter", "Inter", -apple-system, BlinkMacSystemFont,
+    "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo,
+    Consolas, monospace;
+}
+
+html {
+  scroll-behavior: smooth;
+  text-size-adjust: 100%;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background-color: var(--tango-ivory);
+  color: var(--tango-navy);
+  font-family: var(--font-sans);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  background-color: rgba(232, 93, 61, 0.18);
+  color: #1F2440;
+}
+
+/* Editorial Display Typography Rhythm */
+h1,
+h2,
+h3,
+.font-editorial {
+  font-family: var(--font-editorial);
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+h1 {
+  line-height: 1.08;
+}
+
+h2 {
+  line-height: 1.15;
+}
+
+h3 {
+  line-height: 1.22;
+}
+
+/* Strict Tabular Numerals for Monetary Amounts, Splits, Hashes & Ledger Rows */
+.font-numeral,
+.tabular-nums,
+.font-mono,
+code,
+pre {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+/* Skip-to-Main-Content Accessibility Link */
+.tango-skip-link {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 100;
+  padding: 0.625rem 1rem;
+  background-color: #1F2440;
+  color: #FAF6F0;
+  border: 2px solid #E85D3D;
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  box-shadow: var(--tango-shadow-vault);
+  transform: translateY(-200%);
+  transition: transform 150ms var(--tango-ease-out);
+}
+
+.tango-skip-link:focus,
+.tango-skip-link:focus-visible {
+  transform: translateY(0);
+  outline: 2px solid #F2B880;
+  outline-offset: 2px;
+}
+
+/* Focus-Visible Accessibility Ring */
+:focus-visible {
+  outline: 2px solid #E85D3D;
+  outline-offset: 2px;
+}
+
+/* Subtle Tactile Button Press Physics & Form Polish */
+button:not(:disabled),
+.tango-btn-press {
+  transition:
+    transform 130ms var(--tango-ease-out),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    box-shadow 150ms ease,
+    opacity 150ms ease;
+}
+
+button:not(:disabled):active,
+.tango-btn-press:not(:disabled):active {
+  transform: translateY(0.5px) scale(0.994);
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+select,
+textarea {
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    background-color 150ms ease;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus,
+select:focus,
+textarea:focus {
+  border-color: #1F2440;
+  box-shadow: 0 0 0 3px rgba(232, 93, 61, 0.12);
+}
+
+/* Three-Tier Editorial Fintech Surface Hierarchy */
+.tango-card {
+  background-color: var(--tango-surface);
+  border: 1px solid var(--tango-border);
+  border-radius: 2px;
+  box-shadow: var(--tango-shadow-resting);
+}
+
+.tango-card-interactive {
+  background-color: var(--tango-surface);
+  border: 1px solid var(--tango-border);
+  border-radius: 2px;
+  box-shadow: var(--tango-shadow-resting);
+  transition:
+    border-color 180ms var(--tango-ease-out),
+    box-shadow 180ms var(--tango-ease-out),
+    transform 180ms var(--tango-ease-out);
+}
+
+.tango-card-interactive:hover {
+  border-color: var(--tango-border-strong);
+  box-shadow: var(--tango-shadow-elevated);
+}
+
+.tango-card-vault {
+  background-color: var(--tango-navy);
+  color: var(--tango-ivory);
+  border: 1px solid rgba(168, 173, 196, 0.26);
+  border-radius: 2px;
+  box-shadow: var(--tango-shadow-vault);
+}
+
+.tango-surface-warm {
+  background-color: var(--tango-alabaster);
+  border: 1px solid var(--tango-beige);
+  border-radius: 2px;
+}
+
+/* Warm Skeleton Shimmer Utility */
+@keyframes tango-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.tango-skeleton {
+  background: linear-gradient(
+    90deg,
+    #EAE3D7 0%,
+    #FAF8F5 50%,
+    #EAE3D7 100%
+  );
+  background-size: 200% 100%;
+  animation: tango-shimmer 1.6s ease-in-out infinite;
+  border-radius: 2px;
+}
+
+/* Modal, Drawer & Toast Micro-Transitions */
+@keyframes tango-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes tango-modal-scale-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes tango-drawer-slide-in-right {
+  from {
+    opacity: 0.6;
+    transform: translateX(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes tango-drawer-slide-in-top {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes tango-toast-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.tango-overlay-enter {
+  animation: tango-fade-in 150ms var(--tango-ease-out) both;
+}
+
+.tango-modal-enter {
+  animation: tango-modal-scale-in 180ms var(--tango-ease-out) both;
+}
+
+.tango-drawer-enter-right {
+  animation: tango-drawer-slide-in-right 210ms var(--tango-ease-out) both;
+}
+
+.tango-drawer-enter-top {
+  animation: tango-drawer-slide-in-top 170ms var(--tango-ease-out) both;
+}
+
+.tango-toast-enter {
+  animation: tango-toast-slide-up 180ms var(--tango-ease-out) both;
+}
+
+/* Refined Custom Scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #C7BFAF transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: #C7BFAF;
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: #6B7290;
+}
+
+/* Print Styles for Draft Invoices, Ledger Extracts & Séquestre Agreements */
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  body {
+    background: #FFFFFF !important;
+    color: #1F2440 !important;
+    font-size: 11pt;
+  }
+
+  [data-shell-chrome="true"],
+  [data-testid="demo-environment-banner"],
+  .no-print,
+  header,
+  footer,
+  .tango-skip-link {
+    display: none !important;
+  }
+
+  main {
+    max-width: 100% !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  [data-testid="draft-invoice-preview-sheet"],
+  .tango-card {
+    box-shadow: none !important;
+    border-color: #1F2440 !important;
+  }
+
+  [data-testid="draft-invoice-watermark"] {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  tr,
+  thead,
+  tfoot,
+  blockquote,
+  pre {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}
+
+/* Full Reduced-Motion Accessibility Respect */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  button:not(:disabled):active,
+  .tango-btn-press:not(:disabled):active {
+    transform: none !important;
+  }
+}
