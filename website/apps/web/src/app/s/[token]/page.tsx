@@ -1,7 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { Globe, Lock, MailCheck, ShieldAlert } from "lucide-react";
-import { TangoLoopMark } from "@tango/ui";
+import { TangoLogo } from "@tango/ui";
 import {
   ClientGuestWorkspace,
   type ClientGuestBundle,
@@ -42,21 +42,16 @@ export default async function ClientGuestTokenPage({
           : "Lien client invalide, révoqué ou expiré.";
 
     return (
-      <div className="min-h-screen flex flex-col bg-[#FAF6F0] text-[#1F2440]">
-        <header className="bg-white/95 border-b border-[#1F2440]/15">
-          <div className="max-w-3xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <TangoLoopMark variant="light" className="w-7 h-6" />
-              <span className="font-editorial text-lg font-semibold">
-                Tango Séquestre
-              </span>
-            </div>
+      <div className="min-h-screen flex flex-col bg-[#FFFDF9] text-[#141833]">
+        <header className="tango-glass border-b border-[#141833]/10">
+          <div className="max-w-3xl mx-auto px-4 sm:px-6 h-15 flex items-center justify-between">
+            <TangoLogo variant="light" size="sm" />
             <Link
               href={`/s/${encodeURIComponent(token)}?lang=${isEn ? "fr" : "en"}`}
-              className="inline-flex items-center gap-1.5 px-3 py-1 border border-[#1F2440]/25 hover:border-[#1F2440] text-xs font-mono uppercase rounded-sm"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 border border-[#141833]/15 hover:border-[#141833]/40 bg-white text-xs font-mono uppercase rounded-full"
             >
-              <Globe className="w-3.5 h-3.5 text-[#E85D3D]" aria-hidden="true" />
-              <span>{isEn ? "FR · Français" : "EN · English"}</span>
+              <Globe className="w-3.5 h-3.5 text-[#635BFF]" aria-hidden="true" />
+              <span>{isEn ? "FR" : "EN"}</span>
             </Link>
           </div>
         </header>
@@ -67,53 +62,53 @@ export default async function ClientGuestTokenPage({
         >
           <div
             data-testid="invalid-client-token-box"
-            className="max-w-xl w-full bg-white border-2 border-[#1F2440]/25 p-8 rounded-sm shadow-[0_6px_18px_-6px_rgba(31,36,64,0.08)] space-y-6"
+            className="max-w-xl w-full tango-bento-card p-8 space-y-6"
           >
             <div className="flex items-start gap-3.5">
-              <span className="w-10 h-10 rounded-sm bg-[#E85D3D]/12 border border-[#E85D3D]/40 text-[#E85D3D] inline-flex items-center justify-center shrink-0">
+              <span className="w-11 h-11 rounded-2xl bg-[#FF5436]/12 border border-[#FF5436]/35 text-[#FF5436] inline-flex items-center justify-center shrink-0">
                 <ShieldAlert className="w-5 h-5" aria-hidden="true" />
               </span>
               <div className="space-y-1">
-                <span className="font-mono text-xs uppercase tracking-wider text-[#E85D3D] font-semibold">
+                <span className="font-mono text-xs uppercase tracking-wider text-[#FF5436] font-semibold">
                   {isEn
-                    ? "Guest Link Verification · Token Security"
-                    : "Vérification d'Accès Client · Sécurité Jeton"}
+                    ? "Guest Link Verification"
+                    : "Vérification d'Accès Client"}
                 </span>
                 <h1 className="font-editorial text-3xl leading-tight">
                   {isEn
-                    ? "This guest workspace link is expired or unrecognized"
+                    ? "This guest link is expired or unrecognized"
                     : "Lien d'invitation client invalide ou expiré"}
                 </h1>
               </div>
             </div>
 
-            <div className="p-3.5 bg-[#FAF6F0] border border-[#E85D3D]/35 rounded-sm text-xs font-mono text-[#1F2440]">
+            <div className="p-3.5 bg-[#FFF6ED] border border-[#FF5436]/30 rounded-2xl text-xs font-mono text-[#141833]">
               {message}
             </div>
 
-            <div className="space-y-2.5 text-xs text-[#6B7290] leading-relaxed">
+            <div className="space-y-2.5 text-xs text-[#5E6687] leading-relaxed">
               <p className="flex items-start gap-2">
-                <Lock className="w-4 h-4 text-[#1F2440] shrink-0 mt-0.5" aria-hidden="true" />
+                <Lock className="w-4 h-4 text-[#635BFF] shrink-0 mt-0.5" aria-hidden="true" />
                 <span>
                   {isEn
-                    ? "For your security, Tango guest tokens are single-agreement secrets hashed with SHA-256 server-side and automatically rotated or expired."
-                    : "Pour votre sécurité, les jetons d'accès invité Tango sont limités à une mission unique, hachés en SHA-256 côté serveur et à durée de validité contrôlée."}
+                    ? "Guest tokens are single-agreement secrets hashed with SHA-256 server-side."
+                    : "Les jetons invité sont limités à une mission unique et hachés en SHA-256 côté serveur."}
                 </span>
               </p>
               <p className="flex items-start gap-2">
-                <MailCheck className="w-4 h-4 text-emerald-800 shrink-0 mt-0.5" aria-hidden="true" />
+                <MailCheck className="w-4 h-4 text-[#10B981] shrink-0 mt-0.5" aria-hidden="true" />
                 <span>
                   {isEn
-                    ? "Any existing signed agreement or safeguarded milestone balance remains completely intact. Simply ask your freelancer contact to generate a fresh invitation link from their Tango workspace."
-                    : "Vos accords déjà signés et les éventuels montants sécurisés restent intégralement intacts. Demandez simplement à votre interlocuteur freelance de générer un nouveau lien depuis son espace Tango."}
+                    ? "Your signed agreements and safeguarded funds remain intact. Ask your freelancer to send a fresh invitation link."
+                    : "Vos accords signés et montants sécurisés restent intacts. Demandez simplement un nouveau lien à votre freelance."}
                 </span>
               </p>
             </div>
 
-            <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-[#1F2440]/10">
+            <div className="pt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[#141833]/10">
               <Link
                 href={isEn ? "/en" : "/"}
-                className="inline-block px-5 py-2.5 bg-[#1F2440] hover:bg-[#E85D3D] text-white text-xs font-mono uppercase rounded-sm transition-colors"
+                className="inline-block px-5 py-2.5 bg-[#141833] hover:bg-[#FF5436] text-white text-xs font-mono uppercase rounded-full transition-colors"
               >
                 {isEn
                   ? "Return to Tango Home →"
@@ -121,11 +116,9 @@ export default async function ClientGuestTokenPage({
               </Link>
               <Link
                 href={isEn ? "/en/security" : "/securite"}
-                className="text-xs font-mono text-[#6B7290] hover:text-[#1F2440] underline"
+                className="text-xs font-mono text-[#635BFF] hover:text-[#FF5436] underline"
               >
-                {isEn
-                  ? "Learn about Séquestre security"
-                  : "Architecture de sécurité Séquestre"}
+                {isEn ? "Security architecture" : "Architecture de sécurité"}
               </Link>
             </div>
           </div>

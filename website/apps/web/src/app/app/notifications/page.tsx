@@ -60,7 +60,7 @@ export default async function FreelancerNotificationsPage() {
           </div>
 
           <div className="flex items-center gap-3 text-xs font-mono tabular-nums">
-            <div className="px-3.5 py-2 bg-white border border-[#1F2440]/20 rounded-sm flex items-center gap-2">
+            <div className="px-3.5 py-2 bg-white border border-[#1F2440]/20 rounded-2xl flex items-center gap-2">
               <CheckCircle2
                 className="w-3.5 h-3.5 text-emerald-700"
                 aria-hidden="true"
@@ -73,7 +73,7 @@ export default async function FreelancerNotificationsPage() {
           </div>
         </div>
 
-        <div className="bg-white border border-[#1F2440]/20 rounded-sm overflow-hidden shadow-sm">
+        <div className="bg-white border border-[#1F2440]/20 rounded-2xl overflow-hidden shadow-sm">
           {items.length === 0 ? (
             <div className="p-10 text-center space-y-2">
               <div className="w-10 h-10 rounded-full bg-[#FAF6F0] border border-[#E0D7C9] mx-auto flex items-center justify-center text-[#6B7290]">
@@ -160,7 +160,7 @@ export default async function FreelancerNotificationsPage() {
                     {n.sequestreId && (
                       <Link
                         href={`/app/sequestres/${n.sequestreId}`}
-                        className="tango-btn-press px-3.5 py-2 border border-[#1F2440]/25 hover:border-[#1F2440] hover:bg-[#FAF6F0] text-xs font-mono uppercase rounded-sm shrink-0 self-start"
+                        className="tango-btn-press px-3.5 py-2 border border-[#1F2440]/25 hover:border-[#1F2440] hover:bg-[#FAF6F0] text-xs font-mono uppercase rounded-2xl shrink-0 self-start"
                       >
                         {isFr ? "Ouvrir le Séquestre →" : "Open Séquestre →"}
                       </Link>

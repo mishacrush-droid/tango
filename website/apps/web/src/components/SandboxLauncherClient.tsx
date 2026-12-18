@@ -3,7 +3,13 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { InlineToastBanner, useToast } from "@/components/ui";
+import { ArrowRight, CheckCircle2, Lock, Sparkles, Users, Wallet } from "lucide-react";
+import {
+  BentoHoverCard,
+  InlineToastBanner,
+  RevealOnScroll,
+  useToast,
+} from "@/components/ui";
 
 export function SandboxLauncherClient({
   locale = "fr",
@@ -57,29 +63,18 @@ export function SandboxLauncherClient({
   };
 
   return (
-    <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-20 space-y-10">
-      <div className="max-w-3xl space-y-4">
-        <div className="inline-flex items-center gap-2 px-3 py-1 bg-[#1F2440] text-[#FAF6F0] rounded-sm text-xs font-mono uppercase tracking-wider">
-          <span className="w-2 h-2 rounded-full bg-[#E85D3D]" />
-          <span>
-            {isFr
-              ? "Sandbox Interactif · Mode Test Isolé"
-              : "Interactive Sandbox · Isolated Test Mode"}
-          </span>
-        </div>
-
-        <h1 className="font-editorial text-4xl sm:text-5xl lg:text-6xl text-[#1F2440] leading-[1.08]">
+    <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20 space-y-10">
+      <RevealOnScroll className="max-w-3xl space-y-3">
+        <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#635BFF]/12 text-[#4338CA] text-xs font-mono font-semibold uppercase">
+          <Sparkles className="w-3.5 h-3.5" />
+          {isFr ? "Sandbox Privé · 24h" : "Private 24h Sandbox"}
+        </span>
+        <h1 className="font-editorial text-4xl sm:text-6xl text-[#141833] leading-[1.06]">
           {isFr
-            ? "Testez Tango Séquestre de bout en bout, côté freelance et côté client."
-            : "Experience Tango Séquestre end-to-end, from both the freelancer and client side."}
+            ? "Explorez Tango en direct, côté freelance et côté client."
+            : "Test-drive Tango live, as both freelancer and client."}
         </h1>
-
-        <p className="text-base sm:text-lg text-[#1F2440]/80 leading-relaxed">
-          {isFr
-            ? "En un clic, nous provisionnons un espace de travail Mode Test privé et isolé pendant 24 heures — pré-chargé avec des missions réalistes, des moyens de paiement de test et un portail client invité sans inscription."
-            : "In one click, we provision a private 24-hour Test Mode workspace isolated exclusively to your browser—pre-loaded with sample agreements, test payment methods, and a passwordless guest client portal."}
-        </p>
-      </div>
+      </RevealOnScroll>
 
       {error && (
         <InlineToastBanner
@@ -90,113 +85,125 @@ export function SandboxLauncherClient({
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        {/* Main Launcher Card */}
-        <div className="lg:col-span-7 bg-[#1F2440] text-[#FAF6F0] p-6 sm:p-8 rounded-sm flex flex-col justify-between space-y-6">
-          <div className="space-y-4">
-            <span className="font-mono text-xs uppercase tracking-widest text-[#F2B880]">
-              {isFr
-                ? "Espace Studio Moreau · Session Privée 24h"
-                : "Studio Moreau Workspace · Private 24h Session"}
-            </span>
-            <h2 className="font-editorial text-3xl text-white">
-              {isFr
-                ? "Ce que vous pouvez essayer immédiatement"
-                : "What you can test right now"}
-            </h2>
+        {/* Main Midnight Aurora Launcher */}
+        <div className="lg:col-span-7 tango-aurora-card p-7 sm:p-9 flex flex-col justify-between space-y-7">
+          <div className="space-y-5">
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-xs uppercase tracking-wider text-[#FFB067]">
+                Studio Moreau · Mode Test
+              </span>
+              <span className="px-2.5 py-0.5 rounded-full bg-[#10B981]/20 border border-[#10B981]/40 text-[#6EE7B7] font-mono text-[11px]">
+                {isFr ? "Zéro CB requise" : "No card needed"}
+              </span>
+            </div>
 
-            <ul className="space-y-3 text-sm text-[#FAF6F0]/90">
-              <li className="flex items-start gap-2.5">
-                <span className="text-emerald-400 font-mono mt-0.5">01</span>
-                <span>
-                  {isFr
-                    ? "Créer un accord de séquestre sur mesure (acompte 30 % + jalons 30/40/30 ou financement intégral) et générer le lien client invité."
-                    : "Create a custom milestone agreement (30% acompte + 30/40/30 milestones or 100% upfront) and generate a secure guest client link."}
-                </span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <span className="text-emerald-400 font-mono mt-0.5">02</span>
-                <span>
-                  {isFr
-                    ? "Ouvrir le portail Client Invité (/s/token), signer la version v1, régler par Carte ou Virement SEPA de test et approuver les livrables."
-                    : "Open the Guest Client Portal (/s/token), accept version v1, fund with Test Cards or Test SEPA transfers, and approve deliverables."}
-                </span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <span className="text-emerald-400 font-mono mt-0.5">03</span>
-                <span>
-                  {isFr
-                    ? "Inspecter le grand livre comptable à partie double (Débits = Crédits), éditer une facture proforma et analyser un contrat via Contract Radar."
-                    : "Inspect the balanced double-entry ledger (Debits = Credits), issue a proforma invoice, and scan clauses with Contract Radar."}
-                </span>
-              </li>
-            </ul>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {[
+                {
+                  icon: Wallet,
+                  titleFr: "Créer un séquestre",
+                  titleEn: "Create Escrow",
+                  subFr: "Acompte 30 % & jalons",
+                  subEn: "30% acompte & splits",
+                },
+                {
+                  icon: Users,
+                  titleFr: "Portail Client",
+                  titleEn: "Client Portal",
+                  subFr: "Tester CB & SEPA",
+                  subEn: "Test Card & SEPA",
+                },
+                {
+                  icon: Sparkles,
+                  titleFr: "Copilote IA",
+                  titleEn: "AI Copilot",
+                  subFr: "Contract Radar & PDF",
+                  subEn: "Contract Radar & PDF",
+                },
+              ].map((card) => {
+                const Icon = card.icon;
+                return (
+                  <div
+                    key={card.titleEn}
+                    className="p-4 rounded-2xl bg-white/[0.07] border border-white/12 space-y-2"
+                  >
+                    <Icon className="w-5 h-5 text-[#FFB067]" />
+                    <div className="font-semibold text-sm text-white">
+                      {isFr ? card.titleFr : card.titleEn}
+                    </div>
+                    <div className="text-xs text-[#C3CAE8]">
+                      {isFr ? card.subFr : card.subEn}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
-          <div className="space-y-3 pt-2 border-t border-[#6B7290]/30">
+          <div className="space-y-3 pt-2">
             <button
               type="button"
               data-testid="launch-sandbox-btn"
               disabled={launching}
               onClick={handleLaunchSandbox}
-              className="tango-btn-press w-full py-3.5 px-6 bg-[#E85D3D] hover:bg-[#d14e30] disabled:opacity-60 text-white text-xs sm:text-sm font-mono uppercase tracking-wider font-semibold rounded-sm transition-colors"
+              className="tango-btn-press tango-btn-coral w-full py-4 px-6 disabled:opacity-60 text-sm font-semibold inline-flex items-center justify-center gap-2 !rounded-full"
             >
-              {launching
-                ? isFr
-                  ? "Création de votre espace Sandbox privé..."
-                  : "Provisioning your private Sandbox workspace..."
-                : isFr
-                  ? "Lancer mon espace Sandbox gratuit →"
-                  : "Launch my private Sandbox workspace →"}
+              <span>
+                {launching
+                  ? isFr
+                    ? "Ouverture de votre Sandbox..."
+                    : "Launching your Sandbox..."
+                  : isFr
+                    ? "Lancer mon espace Sandbox gratuit"
+                    : "Launch my private Sandbox"}
+              </span>
+              <ArrowRight className="w-4 h-4" />
             </button>
-            <p className="text-[11px] font-mono text-[#A8ADC4]">
+            <p className="text-[11px] font-mono text-center text-[#A5AED0]">
               {isFr
-                ? "Aucune carte bancaire requise · Isolation complète entre visiteurs · Purge automatique après 24h."
-                : "No credit card required · Strict per-visitor tenant isolation · Automatically purged after 24h."}
+                ? "Tenant isolé par navigateur · Purge automatique après 24h"
+                : "Browser-isolated tenant · Auto-purged after 24h"}
             </p>
           </div>
         </div>
 
-        {/* Right Isolation & Pilot Path Column */}
-        <div className="lg:col-span-5 flex flex-col justify-between gap-6">
-          <div className="bg-white border border-[#1F2440]/20 p-6 rounded-sm space-y-3">
-            <span className="font-mono text-xs uppercase tracking-wider text-[#E85D3D]">
-              {isFr ? "Confidentialité & Isolation" : "Privacy & Tenant Isolation"}
+        {/* Side Visual Cards */}
+        <div className="lg:col-span-5 flex flex-col justify-between gap-5">
+          <BentoHoverCard className="p-6 space-y-2.5">
+            <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-[#10B981] uppercase">
+              <Lock className="w-3.5 h-3.5" />
+              {isFr ? "100 % Isolé" : "100% Isolated"}
             </span>
-            <h3 className="font-editorial text-2xl text-[#1F2440]">
+            <h2 className="font-editorial text-2xl text-[#141833]">
               {isFr
-                ? "Un bac à sable qui n'appartient qu'à votre session"
-                : "A sandbox scoped strictly to your browser session"}
-            </h3>
-            <p className="text-sm text-[#1F2440]/80 leading-relaxed">
+                ? "Vos tests n'appartiennent qu'à vous"
+                : "Your test session belongs strictly to you"}
+            </h2>
+            <p className="text-sm text-[#5E6687]">
               {isFr
-                ? "Contrairement aux démonstrations partagées, chaque session Sandbox crée un tenant dédié. Vos modifications, liens invités et réinitialisations n'affectent aucun autre visiteur."
-                : "Unlike shared public demo accounts, every Sandbox launch provisions an isolated tenant. Your test projects, guest links, and resets are invisible to other visitors."}
+                ? "Chaque clic crée un espace privé pré-chargé avec 6 missions réalistes."
+                : "Every launch spins up a private tenant pre-loaded with 6 sample missions."}
             </p>
-          </div>
+          </BentoHoverCard>
 
-          <div className="bg-[#FAF6F0] border border-[#1F2440]/20 p-6 rounded-sm space-y-3">
-            <span className="font-mono text-xs uppercase tracking-wider text-[#6B7290]">
-              {isFr ? "Prêt pour une vraie mission ?" : "Ready for a real client project?"}
+          <BentoHoverCard className="p-6 space-y-3 tango-surface-warm">
+            <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-[#FF5436] uppercase">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              {isFr ? "Mission réelle à venir ?" : "Real client project soon?"}
             </span>
-            <h3 className="font-editorial text-2xl text-[#1F2440]">
-              {isFr
-                ? "Rejoindre la cohorte pilote Tango"
-                : "Join the Tango Pilot Cohort"}
-            </h3>
-            <p className="text-sm text-[#1F2440]/80 leading-relaxed">
-              {isFr
-                ? "Inscrivez votre studio ou activité indépendante pour bénéficier d'un accès prioritaire dès l'ouverture de votre vague d'accompagnement."
-                : "Register your independent practice or studio for priority onboarding as we open upcoming pilot waves."}
-            </p>
+            <h2 className="font-editorial text-2xl text-[#141833]">
+              {isFr ? "Rejoindre le pilote Tango" : "Join the Tango Pilot"}
+            </h2>
             <Link
               href={isFr ? "/pilote" : "/en/pilot"}
-              className="inline-flex items-center text-xs font-mono uppercase tracking-wider font-semibold text-[#1F2440] hover:text-[#E85D3D] underline underline-offset-4 pt-1"
+              className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold uppercase text-[#141833] hover:text-[#FF5436]"
             >
-              {isFr
-                ? "Demander mon accès pilote →"
-                : "Apply for pilot access →"}
+              <span>
+                {isFr ? "Réserver mon accès pilote" : "Apply for pilot access"}
+              </span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </Link>
-          </div>
+          </BentoHoverCard>
         </div>
       </div>
     </section>

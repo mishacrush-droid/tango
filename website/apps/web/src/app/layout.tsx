@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import { ToastProvider } from "@/components/ui/Toast";
+import { MotionProvider } from "@/components/ui/MotionPrimitives";
+import { DevPreviewBridge } from "@/components/DevPreviewBridge";
 import "./globals.css";
 
 const metadataBaseUrl = (() => {
@@ -14,7 +16,7 @@ const metadataBaseUrl = (() => {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#1F2440",
+  themeColor: "#141833",
   colorScheme: "light",
 };
 
@@ -79,11 +81,18 @@ export default function RootLayout({
 
   return (
     <html lang="fr">
-      <body className="min-h-screen bg-[#FAF6F0] text-[#1F2440] antialiased selection:bg-[#E85D3D]/20 selection:text-[#1F2440]">
+      <body className="min-h-screen bg-[#FFFDF9] text-[#141833] antialiased selection:bg-[#FF5436]/20 selection:text-[#141833]">
         <a href="#main-content" className="tango-skip-link">
           Aller au contenu principal · Skip to main content
         </a>
-        <ToastProvider>{children}</ToastProvider>
+        <MotionProvider>
+          <ToastProvider>
+            {children}
+            {process.env.NODE_ENV === "development" ? (
+              <DevPreviewBridge />
+            ) : null}
+          </ToastProvider>
+        </MotionProvider>
         {plausibleDomain ? (
           <Script
             defer

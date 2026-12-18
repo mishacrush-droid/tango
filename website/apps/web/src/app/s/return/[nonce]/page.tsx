@@ -11,8 +11,10 @@ import {
 } from "lucide-react";
 import {
   StatusBadge,
-  TangoLoopMark,
+  TangoLogo,
 } from "@tango/ui";
+import { eq } from "drizzle-orm";
+import { paymentIntents } from "@tango/db";
 import { getStage2Service } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
@@ -43,6 +45,24 @@ export default async function HostedPaymentReturnPage({
 
   try {
     returnState = await stage2.consumeHostedReturnNonceUxOnly(nonce);
+    if (
+      returnState &&
+      returnState.intentStatus !== "SUCCEEDED" &&
+      returnState.intentStatus !== "FAILED"
+    ) {
+      const [intentRow] = await stage2.runtime.db
+        .select()
+        .from(paymentIntents)
+        .where(eq(paymentIntents.id, returnState.intentId))
+        .limit(1);
+      // Authoritative Verify-by-Fetch against Lemonway GET /v2/moneyins (never trusts query params!)
+      if (intentRow?.environmentMode === "sandbox") {
+        await stage2.syncLemonwayFundingIntent({
+          intentId: returnState.intentId,
+        });
+        returnState = await stage2.consumeHostedReturnNonceUxOnly(nonce);
+      }
+    }
   } catch (err) {
     errorMessage =
       err instanceof Error
@@ -58,15 +78,12 @@ export default async function HostedPaymentReturnPage({
     returnState?.sequestreStatus === "COMPLETED";
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAF6F0] text-[#1F2440]">
-      <header className="bg-white/95 border-b border-[#1F2440]/15">
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <TangoLoopMark variant="light" className="w-7 h-6" />
-            <span className="font-editorial text-lg font-semibold">
-              Tango Séquestre
-            </span>
-            <span className="hidden sm:inline-block font-mono text-[11px] uppercase px-2 py-0.5 bg-[#FAF6F0] border border-[#1F2440]/20 rounded-sm text-[#6B7290]">
+    <div className="min-h-screen flex flex-col bg-[#FFFDF9] text-[#141833]">
+      <header className="tango-glass border-b border-[#141833]/10">
+        <div className="max-w-3xl mx-auto px-4 sm:px-6 h-15 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <TangoLogo variant="light" size="sm" />
+            <span className="hidden sm:inline-block font-mono text-[11px] uppercase px-2.5 py-0.5 bg-[#FFF6ED] border border-[#EFE7DA] rounded-full text-[#5E6687]">
               {isEn ? "Hosted Checkout Return" : "Retour Paiement Hébergé"}
             </span>
           </div>
@@ -75,10 +92,10 @@ export default async function HostedPaymentReturnPage({
             href={`/s/return/${encodeURIComponent(nonce)}?lang=${
               isEn ? "fr" : "en"
             }${safeClientToken ? `&token=${encodeURIComponent(safeClientToken)}` : ""}`}
-            className="inline-flex items-center gap-1.5 px-3 py-1 border border-[#1F2440]/25 hover:border-[#1F2440] text-xs font-mono uppercase rounded-sm transition-colors"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-white border border-[#141833]/15 hover:border-[#141833]/40 text-xs font-mono uppercase rounded-full transition-colors"
           >
-            <Globe className="w-3.5 h-3.5 text-[#E85D3D]" aria-hidden="true" />
-            <span>{isEn ? "FR · Français" : "EN · English"}</span>
+            <Globe className="w-3.5 h-3.5 text-[#635BFF]" aria-hidden="true" />
+            <span>{isEn ? "FR" : "EN"}</span>
           </Link>
         </div>
       </header>
@@ -88,14 +105,14 @@ export default async function HostedPaymentReturnPage({
         data-testid="hosted-return-ux-page"
         className="flex-1 flex items-center justify-center p-6"
       >
-        <div className="max-w-2xl w-full bg-white border-2 border-[#1F2440]/25 p-7 sm:p-9 rounded-sm shadow-[0_6px_18px_-6px_rgba(31,36,64,0.08)] space-y-6">
+        <div className="max-w-2xl w-full tango-bento-card p-7 sm:p-9 space-y-6">
           <div className="flex items-start gap-3.5">
             {errorMessage ? (
-              <span className="w-10 h-10 rounded-sm bg-[#E85D3D]/12 border border-[#E85D3D]/40 text-[#E85D3D] inline-flex items-center justify-center shrink-0">
+              <span className="w-10 h-10 rounded-2xl bg-[#E85D3D]/12 border border-[#E85D3D]/40 text-[#E85D3D] inline-flex items-center justify-center shrink-0">
                 <ShieldAlert className="w-5 h-5" aria-hidden="true" />
               </span>
             ) : (
-              <span className="w-10 h-10 rounded-sm bg-emerald-950/10 border border-emerald-700/30 text-emerald-900 inline-flex items-center justify-center shrink-0">
+              <span className="w-10 h-10 rounded-2xl bg-emerald-950/10 border border-emerald-700/30 text-emerald-900 inline-flex items-center justify-center shrink-0">
                 <ShieldCheck className="w-5 h-5" aria-hidden="true" />
               </span>
             )}
@@ -125,7 +142,7 @@ export default async function HostedPaymentReturnPage({
             <div className="space-y-4">
               <div
                 data-testid="hosted-return-error"
-                className="p-4 bg-[#E85D3D]/10 border border-[#E85D3D] rounded-sm text-xs font-mono text-[#1F2440]"
+                className="p-4 bg-[#E85D3D]/10 border border-[#E85D3D] rounded-2xl text-xs font-mono text-[#1F2440]"
               >
                 {errorMessage}
               </div>
@@ -139,7 +156,7 @@ export default async function HostedPaymentReturnPage({
             <div className="space-y-5">
               {/* Live 3-Stage Verification Explainer (Redirect vs Webhook) */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs font-mono">
-                <div className="p-3 bg-emerald-950/5 border border-emerald-700/30 rounded-sm space-y-1">
+                <div className="p-3 bg-emerald-950/5 border border-emerald-700/30 rounded-2xl space-y-1">
                   <div className="flex items-center gap-1.5 text-emerald-900 font-bold uppercase text-[11px]">
                     <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>
@@ -154,7 +171,7 @@ export default async function HostedPaymentReturnPage({
                 </div>
 
                 <div
-                  className={`p-3 border rounded-sm space-y-1 ${
+                  className={`p-3 border rounded-2xl space-y-1 ${
                     isSettled
                       ? "bg-emerald-950/5 border-emerald-700/30"
                       : "bg-[#FAF6F0] border-[#E85D3D]/40"
@@ -184,7 +201,7 @@ export default async function HostedPaymentReturnPage({
                 </div>
 
                 <div
-                  className={`p-3 border rounded-sm space-y-1 ${
+                  className={`p-3 border rounded-2xl space-y-1 ${
                     isSettled
                       ? "bg-emerald-950/5 border-emerald-700/30"
                       : "bg-[#FAF6F0] border-[#1F2440]/20"
@@ -206,7 +223,7 @@ export default async function HostedPaymentReturnPage({
 
               <div
                 data-testid="hosted-return-truth-banner"
-                className="p-4 bg-[#FAF6F0] border border-[#1F2440]/20 rounded-sm text-xs font-mono space-y-2 leading-relaxed"
+                className="p-4 bg-[#FAF6F0] border border-[#1F2440]/20 rounded-2xl text-xs font-mono space-y-2 leading-relaxed"
               >
                 <div>
                   <strong>
@@ -234,7 +251,7 @@ export default async function HostedPaymentReturnPage({
                 </div>
               </div>
 
-              <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-mono tabular-nums bg-[#1F2440] text-[#FAF6F0] p-4 rounded-sm">
+              <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-mono tabular-nums bg-[#1F2440] text-[#FAF6F0] p-4 rounded-2xl">
                 <div>
                   <dt className="text-[#F2B880] uppercase text-[10px]">
                     Intent ID
@@ -289,7 +306,7 @@ export default async function HostedPaymentReturnPage({
               {safeClientToken && (
                 <Link
                   href={`/s/${encodeURIComponent(safeClientToken)}?lang=${locale}`}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#E85D3D] hover:bg-[#d14e30] text-white text-xs font-mono uppercase rounded-sm transition-colors"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#E85D3D] hover:bg-[#d14e30] text-white text-xs font-mono uppercase rounded-2xl transition-colors"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>
@@ -301,7 +318,7 @@ export default async function HostedPaymentReturnPage({
               )}
               <Link
                 href={isEn ? "/en" : "/"}
-                className="inline-block px-4 py-2.5 bg-[#1F2440] hover:bg-[#2a3156] text-white text-xs font-mono uppercase rounded-sm transition-colors"
+                className="inline-block px-4 py-2.5 bg-[#1F2440] hover:bg-[#2a3156] text-white text-xs font-mono uppercase rounded-2xl transition-colors"
               >
                 {isEn
                   ? "Return to Tango Home →"

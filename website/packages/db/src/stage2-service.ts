@@ -5,10 +5,12 @@ import {
   assertMakerCheckerSeparation,
   assertStaffActionAuthorized,
   allocateFundingTrancheToMilestones,
-  calculateProvisionalPricing,
+  calculateAllocatedTranchePricing,
+  calculateRefundNetOfPspFee,
   canAttachOrDownloadEvidence,
   evaluateKycCapabilities,
   evaluateSequestreLifecycleFromMilestones,
+  FLAT_RATE_CARD_VERSION,
   isDisputeOpenStatus,
   MAKER_CHECKER_DEFAULT_THRESHOLD_CENTS,
   serializeCanonicalIntentFingerprintInput,
@@ -16,6 +18,7 @@ import {
   type ActorAuthContext,
   type AuthenticationStrength,
   type ExtendedKycStatus,
+  type KycStatus,
   type PaymentRail,
   type ProviderAttemptStatus,
   type SensitiveOpsAction,
@@ -28,6 +31,7 @@ import {
   buildFundingConfirmedLines,
   buildImmutableFeeQuoteSnapshot,
   buildProductionFundingJournalLines,
+  buildProductionRefundJournalLines,
   buildProductionReleaseJournalLines,
   buildRefundConfirmedLines,
   buildReleaseConfirmedLines,
@@ -44,7 +48,14 @@ import {
   computePayloadSha256,
   computeWebhookRejectionId,
   DecisionBlockedProviderError,
+  deriveLemonwayEscrowWalletId,
+  deriveLemonwayFreelancerWalletId,
+  LEMONWAY_NOTIF_CATEGORY,
+  signWebhookWithKeyId,
+  verifyAndNormalizeLemonwayWebhook,
   verifyWebhookWithKeyRotation,
+  type BankTransferInstructions,
+  type LemonwayV2WebhookPayload,
   type ProductionPaymentRail,
 } from "@tango/payments";
 import {
@@ -1466,24 +1477,78 @@ export class TangoStage2ProductionService {
         virtualMilestones
       );
 
-      // Server-controlled trust tier & immutable fee quote
+      // Server-controlled client history metadata & immutable per-milestone flat fee quote (RC-FLAT-490-HT-V1)
       const trustTier = TrustTierService.resolveTier({
         cleanCompletedCount: client.cleanCompletedCount,
         injectedTrustedOverride: client.injectedTrustedTier,
       });
-      const provisional = calculateProvisionalPricing({
-        totalAgreementCents: params.amountCents,
-        relationshipTier: trustTier,
+
+      // Avoid double-applying the €9.00 HT minimum if a milestone is ever funded in partial slices
+      const priorIntents = await tx
+        .select({
+          feeQuoteId: paymentIntents.feeQuoteId,
+          status: paymentIntents.status,
+        })
+        .from(paymentIntents)
+        .where(eq(paymentIntents.sequestreId, seq.id));
+      const activePriorQuoteIds = new Set(
+        priorIntents
+          .filter((i) => i.feeQuoteId && i.status !== "FAILED")
+          .map((i) => i.feeQuoteId!)
+      );
+      const prevPrincipalByMs = new Map<string, number>();
+      const prevFeeHtByMs = new Map<string, number>();
+      if (activePriorQuoteIds.size > 0) {
+        const priorQuotes = await tx
+          .select({
+            id: feeQuotes.id,
+            trancheBreakdownJson: feeQuotes.trancheBreakdownJson,
+          })
+          .from(feeQuotes)
+          .where(inArray(feeQuotes.id, [...activePriorQuoteIds]));
+        for (const pq of priorQuotes) {
+          for (const tr of pq.trancheBreakdownJson ?? []) {
+            if (!tr.milestoneId) continue;
+            prevPrincipalByMs.set(
+              tr.milestoneId,
+              (prevPrincipalByMs.get(tr.milestoneId) ?? 0) + tr.principalCents
+            );
+            prevFeeHtByMs.set(
+              tr.milestoneId,
+              (prevFeeHtByMs.get(tr.milestoneId) ?? 0) + tr.feeHtCents
+            );
+          }
+        }
+      }
+
+      const milestoneById = new Map(sortedMs.map((m) => [m.id, m]));
+      const allocatedPricing = calculateAllocatedTranchePricing({
+        allocations: allocationResult.allocations.map((s) => {
+          const msRow = milestoneById.get(s.milestoneId);
+          return {
+            milestoneId: s.milestoneId,
+            label: msRow?.label,
+            allocatedCents: s.allocatedCents,
+            milestoneTotalCents: msRow?.amountCents ?? s.allocatedCents,
+            previouslyQuotedPrincipalCents: prevPrincipalByMs.get(s.milestoneId) ?? 0,
+            previouslyQuotedFeeHtCents: prevFeeHtByMs.get(s.milestoneId) ?? 0,
+          };
+        }),
         feeBearer: seq.feeBearer,
-        initialFundingBps: 10_000,
       });
+
       const feeSpec = buildImmutableFeeQuoteSnapshot({
         principalBaseCents: params.amountCents,
-        estimatedFeeHtCents: provisional.estimatedFeeCents,
+        estimatedFeeHtCents: allocatedPricing.feeHtCents,
+        estimatedVatCents: allocatedPricing.vatCents,
+        clientFeeHtCents: allocatedPricing.clientFeeHtCents,
+        clientVatCents: allocatedPricing.clientVatCents,
+        freelancerFeeHtCents: allocatedPricing.freelancerFeeHtCents,
+        freelancerVatCents: allocatedPricing.freelancerVatCents,
+        tranches: allocatedPricing.tranches,
+        rateCardVersion: FLAT_RATE_CARD_VERSION,
         relationshipTier: trustTier,
-        tierEvidenceSummary: `cleanCompleted=${client.cleanCompletedCount},trusted=${String(
-          client.injectedTrustedTier
-        )}`,
+        tierEvidenceSummary: `flat_490bps_ht_min_900c_per_milestone;tranches=${allocatedPricing.tranches.length};cleanCompleted=${client.cleanCompletedCount}`,
         feeBearer: seq.feeBearer,
         feeCollectionEnabled: this.runtime.capabilities.feeCollectionEnabled,
       });
@@ -1506,6 +1571,7 @@ export class TangoStage2ProductionService {
         freelancerShareTtcCents: feeSpec.freelancerFeeShareTtcCents,
         grossChargeCents: feeSpec.grossClientChargeCents,
         netSettlementCents: feeSpec.netFreelancerSettlementCents,
+        trancheBreakdownJson: allocatedPricing.tranches,
         feeCollectionEnabled: feeSpec.feeCollectionEnabled,
       });
 
@@ -2034,7 +2100,10 @@ export class TangoStage2ProductionService {
   async createMultiSourceRefundInstructions(params: {
     sequestreId: string;
     milestoneId: string;
+    /** Gross refundable principal (+ optional unearned client fee) before PSP deduction. */
     totalRefundCents: number;
+    /** Optional actual non-refundable PSP commission deducted per CGU (defaults to 0). */
+    nonRefundablePspFeeCents?: number;
     disputeId?: string | null;
     idempotencyKeyPrefix: string;
   }) {
@@ -2042,6 +2111,13 @@ export class TangoStage2ProductionService {
     if (params.totalRefundCents <= 0) {
       throw new ValidationError("totalRefundCents must be strictly positive");
     }
+    const requestedPspFeeCents = params.nonRefundablePspFeeCents ?? 0;
+    assertSafeMonetaryCents(requestedPspFeeCents, "nonRefundablePspFeeCents");
+    const refundCalc = calculateRefundNetOfPspFee({
+      fundedPrincipalCents: params.totalRefundCents,
+      fundedClientFeeTtcCents: 0,
+      nonRefundablePspFeeCents: requestedPspFeeCents,
+    });
 
     const succeededPayments = await this.db
       .select()
@@ -2067,23 +2143,27 @@ export class TangoStage2ProductionService {
         )
       );
 
-    let remaining = params.totalRefundCents;
+    let remainingGross = refundCalc.grossFundedCents;
+    let remainingPspFee = refundCalc.nonRefundablePspFeeCents;
     const legsToCreate: Array<{
       sourcePaymentId: string;
       sourceProviderRef: string;
       sliceCents: number;
+      nonRefundablePspFeeCents: number;
       legKey: string;
     }> = [];
 
     for (const pay of orderedSources) {
-      if (remaining <= 0) break;
+      if (remainingGross <= 0) break;
       const legKey = `${params.idempotencyKeyPrefix}:src:${pay.id}`;
       const existingForKey = existingInstructions.find(
         (i) => i.idempotencyKey === legKey
       );
       if (existingForKey) {
         if (existingForKey.status !== "FAILED") {
-          remaining -= existingForKey.amountCents;
+          const existingPspFee = Number(existingForKey.nonRefundablePspFeeCents ?? 0);
+          remainingGross -= existingForKey.amountCents + existingPspFee;
+          remainingPspFee = Math.max(0, remainingPspFee - existingPspFee);
           continue;
         }
       }
@@ -2095,7 +2175,10 @@ export class TangoStage2ProductionService {
             i.status === "PENDING" &&
             i.idempotencyKey !== legKey
         )
-        .reduce((acc, i) => acc + i.amountCents, 0);
+        .reduce(
+          (acc, i) => acc + i.amountCents + Number(i.nonRefundablePspFeeCents ?? 0),
+          0
+        );
 
       const refundableOnPayment = Math.max(
         0,
@@ -2103,19 +2186,24 @@ export class TangoStage2ProductionService {
       );
       if (refundableOnPayment <= 0) continue;
 
-      const sliceCents = Math.min(remaining, refundableOnPayment);
+      const grossSliceCents = Math.min(remainingGross, refundableOnPayment);
+      const legPspFeeCents = Math.min(remainingPspFee, grossSliceCents);
+      const netSliceCents = grossSliceCents - legPspFeeCents;
+
       legsToCreate.push({
         sourcePaymentId: pay.id,
         sourceProviderRef: pay.providerReference,
-        sliceCents,
+        sliceCents: netSliceCents,
+        nonRefundablePspFeeCents: legPspFeeCents,
         legKey,
       });
-      remaining -= sliceCents;
+      remainingGross -= grossSliceCents;
+      remainingPspFee -= legPspFeeCents;
     }
 
-    if (remaining > 0) {
+    if (remainingGross > 0) {
       throw new ValidationError(
-        `Insufficient refundable balance across settled source payments: short by ${remaining} cents`
+        `Insufficient refundable balance across settled source payments: short by ${remainingGross} cents`
       );
     }
 
@@ -2123,6 +2211,7 @@ export class TangoStage2ProductionService {
       instructionId: string;
       sourcePaymentId: string;
       amountCents: number;
+      nonRefundablePspFeeCents: number;
       providerReference: string;
       status: string;
     }> = [];
@@ -2132,7 +2221,9 @@ export class TangoStage2ProductionService {
       const provisionalRef = `pending_ref_${instructionId.slice(0, 18)}`;
       const fingerprint = crypto
         .createHash("sha256")
-        .update(`REF|${params.sequestreId}|${leg.sourcePaymentId}|${leg.sliceCents}`)
+        .update(
+          `REF|${params.sequestreId}|${leg.sourcePaymentId}|${leg.sliceCents}|psp:${leg.nonRefundablePspFeeCents}`
+        )
         .digest("hex");
 
       await this.db.transaction(async (tx) => {
@@ -2146,18 +2237,35 @@ export class TangoStage2ProductionService {
           requestFingerprint: fingerprint,
           instructionType: "REFUND",
           amountCents: leg.sliceCents,
+          nonRefundablePspFeeCents: leg.nonRefundablePspFeeCents,
           providerReference: provisionalRef,
-          status: "PENDING",
+          status: leg.sliceCents === 0 ? "SUCCEEDED" : "PENDING",
         });
 
         await tx.insert(outboxEvents).values({
           id: `obx_${crypto.randomUUID()}`,
           sequestreId: params.sequestreId,
           eventType: "refund_instruction.dispatch",
-          payloadJson: { instructionId, sourcePaymentId: leg.sourcePaymentId },
-          status: "PENDING",
+          payloadJson: {
+            instructionId,
+            sourcePaymentId: leg.sourcePaymentId,
+            nonRefundablePspFeeCents: leg.nonRefundablePspFeeCents,
+          },
+          status: leg.sliceCents === 0 ? "PROCESSED" : "PENDING",
         });
       });
+
+      if (leg.sliceCents === 0) {
+        dispatchedLegs.push({
+          instructionId,
+          sourcePaymentId: leg.sourcePaymentId,
+          amountCents: 0,
+          nonRefundablePspFeeCents: leg.nonRefundablePspFeeCents,
+          providerReference: provisionalRef,
+          status: "SUCCEEDED",
+        });
+        continue;
+      }
 
       const outcome = await this.runtime.paymentAdapter.dispatchSourceRefund({
         instructionId,
@@ -2165,6 +2273,7 @@ export class TangoStage2ProductionService {
         milestoneId: params.milestoneId,
         originalPaymentProviderRef: leg.sourceProviderRef,
         amountCents: leg.sliceCents,
+        nonRefundablePspFeeCents: leg.nonRefundablePspFeeCents,
         currency: "EUR",
         idempotencyKey: leg.legKey,
         requestFingerprint: fingerprint,
@@ -2187,12 +2296,18 @@ export class TangoStage2ProductionService {
         instructionId,
         sourcePaymentId: leg.sourcePaymentId,
         amountCents: leg.sliceCents,
+        nonRefundablePspFeeCents: leg.nonRefundablePspFeeCents,
         providerReference: finalProviderRef,
         status,
       });
     }
 
-    return { dispatchedLegs };
+    return {
+      dispatchedLegs,
+      grossRefundCents: refundCalc.grossFundedCents,
+      nonRefundablePspFeeCents: refundCalc.nonRefundablePspFeeCents,
+      netClientRefundCents: refundCalc.netClientRefundCents,
+    };
   }
 
   // ===========================================================================
@@ -2363,6 +2478,8 @@ export class TangoStage2ProductionService {
           | "COMPENSATING_CORRECTION";
         description: string;
         amountCents: number;
+        nonRefundablePspFeeCents?: number;
+        refundedClientFeeTtcCents?: number;
       }) => {
         if (params.injectIncompleteJournalFault) {
           // Prove atomic rollback if journal builder fails or returns empty lines!
@@ -2382,18 +2499,12 @@ export class TangoStage2ProductionService {
                     releasedPrincipalCents: journalParams.amountCents,
                     feeCollectionApproved: this.runtime.capabilities.feeCollectionEnabled,
                   })
-                : [
-                    {
-                      accountCode: "SEQUESTRE_PRINCIPAL_LIABILITY" as const,
-                      direction: "DEBIT" as const,
-                      amountCents: journalParams.amountCents,
-                    },
-                    {
-                      accountCode: "PSP_SAFEGUARDED_PRINCIPAL_HOLD" as const,
-                      direction: "CREDIT" as const,
-                      amountCents: journalParams.amountCents,
-                    },
-                  ]
+                : buildProductionRefundJournalLines({
+                    refundedPrincipalCents: journalParams.amountCents,
+                    refundedClientFeeTtcCents: journalParams.refundedClientFeeTtcCents,
+                    nonRefundablePspFeeCents: journalParams.nonRefundablePspFeeCents,
+                    feeCollectionApproved: this.runtime.capabilities.feeCollectionEnabled,
+                  })
             : journalParams.transactionType === "FUNDING_CONFIRMED"
               ? buildFundingConfirmedLines(journalParams.amountCents)
               : journalParams.transactionType === "MILESTONE_RELEASE_CONFIRMED"
@@ -2758,6 +2869,9 @@ export class TangoStage2ProductionService {
             .set({ status: "SUCCEEDED", updatedAt: new Date() })
             .where(eq(pspInstructions.id, matchedInstruction.id));
 
+          const legPspFeeCents = Number(matchedInstruction.nonRefundablePspFeeCents ?? 0);
+          const grossRetiredCents = matchedInstruction.amountCents + legPspFeeCents;
+
           if (matchedInstruction.sourcePaymentId) {
             const srcPay = (
               await tx
@@ -2770,7 +2884,7 @@ export class TangoStage2ProductionService {
               await tx
                 .update(payments)
                 .set({
-                  refundedCents: srcPay.refundedCents + matchedInstruction.amountCents,
+                  refundedCents: srcPay.refundedCents + grossRetiredCents,
                   updatedAt: new Date(),
                 })
                 .where(eq(payments.id, srcPay.id));
@@ -2784,7 +2898,10 @@ export class TangoStage2ProductionService {
               .where(eq(milestones.id, matchedInstruction.milestoneId))
               .limit(1)
           )[0]!;
-          const newRefunded = ms.refundedCents + matchedInstruction.amountCents;
+          const newRefunded = Math.min(
+            ms.fundedCents - ms.releasedCents,
+            ms.refundedCents + grossRetiredCents
+          );
           const fullyRefunded = newRefunded >= ms.fundedCents && ms.releasedCents === 0;
           await tx
             .update(milestones)
@@ -2800,8 +2917,15 @@ export class TangoStage2ProductionService {
             sequestreId: matchedInstruction.sequestreId,
             milestoneId: matchedInstruction.milestoneId,
             transactionType: "REFUND_CONFIRMED",
-            description: `Canonical source refund confirmed (${event.providerReference})`,
-            amountCents: matchedInstruction.amountCents,
+            description:
+              legPspFeeCents > 0
+                ? `Canonical source refund confirmed (${event.providerReference}; net ${matchedInstruction.amountCents}c after ${legPspFeeCents}c non-refundable PSP fee)`
+                : `Canonical source refund confirmed (${event.providerReference})`,
+            amountCents:
+              this.runtime.config.LEDGER_CHART_VERSION === "CHART_V2_PRODUCTION_DRAFT"
+                ? grossRetiredCents
+                : matchedInstruction.amountCents,
+            nonRefundablePspFeeCents: legPspFeeCents,
           });
         } else if (
           event.eventType === "release.failed" ||
@@ -3788,6 +3912,2289 @@ export class TangoStage2ProductionService {
         sampledCount: aiJobsQueue.filter((j) => j.sampledForWeeklyReview).length,
       },
       privilegedAudits,
+    };
+  }
+
+  // ===========================================================================
+  // LEMONWAY REST API V2 SANDBOX & HYBRID DEMO ORCHESTRATION (R1)
+  // ===========================================================================
+
+  private mapExtendedKycToBasicStatus(status: ExtendedKycStatus): KycStatus {
+    if (status === "VERIFIED") return "VERIFIED";
+    if (status === "REJECTED" || status === "SUSPENDED") return "REJECTED";
+    if (status === "NOT_STARTED") return "NOT_STARTED";
+    return "PENDING";
+  }
+
+  async startFreelancerLemonwayOnboarding(params: {
+    userId: string;
+    returnUrl?: string;
+  }) {
+    const userRows = await this.db
+      .select()
+      .from(users)
+      .where(eq(users.id, params.userId))
+      .limit(1);
+    const user = userRows[0];
+    if (!user) {
+      throw new ValidationError("Freelancer user not found");
+    }
+
+    const defaultReturnUrl = this.runtime.config.LEMONWAY_USE_LOCAL_EMULATOR
+      ? "/app/onboarding"
+      : `${this.runtime.config.APP_URL}/app/onboarding`;
+
+    const session =
+      await this.runtime.lemonwayKycProvider.createHostedOnboardingSession({
+        userId: user.id,
+        businessSiret: user.siret || "89241130200018",
+        returnUrl: params.returnUrl ?? defaultReturnUrl,
+        email: user.email,
+        displayName: user.displayName,
+        companyName: user.businessName || user.displayName,
+        legalForm: user.legalForm ?? "SOCIETE",
+      });
+
+    const existingKyc = await this.db
+      .select()
+      .from(kycVerifications)
+      .where(eq(kycVerifications.userId, user.id))
+      .orderBy(desc(kycVerifications.createdAt))
+      .limit(1);
+
+    if (existingKyc[0]) {
+      await this.db
+        .update(kycVerifications)
+        .set({
+          providerName: "lemonway-kyc-v2",
+          providerAccountId: session.providerAccountId,
+          verificationSessionId: session.verificationSessionId,
+          status: session.status,
+          lastCheckedAt: new Date(),
+        })
+        .where(eq(kycVerifications.id, existingKyc[0].id));
+    } else {
+      await this.db.insert(kycVerifications).values({
+        id: `kyc_${crypto.randomUUID()}`,
+        userId: user.id,
+        providerName: "lemonway-kyc-v2",
+        providerAccountId: session.providerAccountId,
+        verificationSessionId: session.verificationSessionId,
+        status: session.status,
+        requirementsJson: [
+          "KBIS_OR_INSEE_EXTRACT",
+          "BENEFICIAL_OWNER_ID",
+          "RIB_SEPA_PAYOUT_IBAN",
+        ],
+        reasonCodesJson: [],
+        canAcceptFunding: false,
+        canReceivePayout: false,
+        legalHold: false,
+      });
+    }
+
+    await this.db
+      .update(users)
+      .set({
+        pspAccountId: session.providerAccountId,
+        pspOnboardingId: session.verificationSessionId,
+        pspOnboardingUrl: session.hostedOnboardingUrl,
+        kycStatus: "PENDING",
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, user.id));
+
+    await this.db.insert(auditLogs).values({
+      id: `aud_${crypto.randomUUID()}`,
+      actorRole: "FREELANCER",
+      actorId: user.id,
+      actorLabel: user.displayName,
+      action: "lemonway.kyc_onboarding_started",
+      summaryFr: `Parcours d'onboarding hébergé Lemonway Sandbox initié (${session.providerAccountId}).`,
+      summaryEn: `Lemonway Sandbox hosted onboarding session started (${session.providerAccountId}).`,
+      metadataJson: {
+        providerAccountId: session.providerAccountId,
+        onboardingId: session.verificationSessionId,
+      },
+    });
+
+    return {
+      providerAccountId: session.providerAccountId,
+      onboardingId: session.verificationSessionId,
+      hostedOnboardingUrl: session.hostedOnboardingUrl,
+      status: session.status,
+    };
+  }
+
+  async syncFreelancerLemonwayKyc(params: { userId: string }) {
+    const userRows = await this.db
+      .select()
+      .from(users)
+      .where(eq(users.id, params.userId))
+      .limit(1);
+    const user = userRows[0];
+    if (!user) {
+      throw new ValidationError("Freelancer user not found");
+    }
+
+    const providerAccountId = user.pspAccountId?.startsWith("LW_")
+      ? user.pspAccountId
+      : deriveLemonwayFreelancerWalletId(user.id);
+
+    const snapshot =
+      await this.runtime.lemonwayKycProvider.retrieveAccountCapabilities({
+        providerAccountId,
+      });
+    const basicStatus = this.mapExtendedKycToBasicStatus(snapshot.status);
+
+    const existingKyc = await this.db
+      .select()
+      .from(kycVerifications)
+      .where(eq(kycVerifications.userId, user.id))
+      .orderBy(desc(kycVerifications.createdAt))
+      .limit(1);
+
+    if (existingKyc[0]) {
+      await this.db
+        .update(kycVerifications)
+        .set({
+          providerName: "lemonway-kyc-v2",
+          providerAccountId,
+          status: snapshot.status,
+          requirementsJson: snapshot.requirements,
+          reasonCodesJson: snapshot.reasonCodes,
+          canAcceptFunding: snapshot.canAcceptClientFunding,
+          canReceivePayout: snapshot.canReceiveFreelancerPayout,
+          verifiedAt: snapshot.verifiedAtIso
+            ? new Date(snapshot.verifiedAtIso)
+            : existingKyc[0].verifiedAt,
+          lastCheckedAt: new Date(),
+        })
+        .where(eq(kycVerifications.id, existingKyc[0].id));
+    } else {
+      await this.db.insert(kycVerifications).values({
+        id: `kyc_${crypto.randomUUID()}`,
+        userId: user.id,
+        providerName: "lemonway-kyc-v2",
+        providerAccountId,
+        status: snapshot.status,
+        requirementsJson: snapshot.requirements,
+        reasonCodesJson: snapshot.reasonCodes,
+        canAcceptFunding: snapshot.canAcceptClientFunding,
+        canReceivePayout: snapshot.canReceiveFreelancerPayout,
+        legalHold: false,
+        verifiedAt: snapshot.verifiedAtIso
+          ? new Date(snapshot.verifiedAtIso)
+          : null,
+      });
+    }
+
+    await this.db
+      .update(users)
+      .set({
+        pspAccountId: providerAccountId,
+        kycStatus: basicStatus,
+        pspPayoutIbanId:
+          snapshot.activeIbanId !== null ? String(snapshot.activeIbanId) : null,
+        pspPayoutIbanMasked: snapshot.maskedIban,
+        pspPayoutIbanStatus: snapshot.ibanStatus,
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, user.id));
+
+    return {
+      providerAccountId,
+      extendedStatus: snapshot.status,
+      kycStatus: basicStatus,
+      canAcceptClientFunding: snapshot.canAcceptClientFunding,
+      canReceiveFreelancerPayout: snapshot.canReceiveFreelancerPayout,
+      maskedIban: snapshot.maskedIban,
+      ibanStatus: snapshot.ibanStatus,
+      requirements: snapshot.requirements,
+    };
+  }
+
+  async ensureSandboxFreelancerLemonwayReady(freelancerId: string) {
+    const userRows = await this.db
+      .select()
+      .from(users)
+      .where(eq(users.id, freelancerId))
+      .limit(1);
+    const freelancer = userRows[0];
+    if (!freelancer) {
+      throw new ValidationError("Freelancer not found");
+    }
+
+    const walletId = freelancer.pspAccountId?.startsWith("LW_")
+      ? freelancer.pspAccountId
+      : deriveLemonwayFreelancerWalletId(freelancer.id);
+
+    // If freelancer was pre-verified in Sandbox/demo mode before opening Hosted KYC,
+    // provision their Lemonway Sandbox beneficiary wallet & Status-5 masked RIB seamlessly.
+    if (
+      this.runtime.config.LEMONWAY_USE_LOCAL_EMULATOR &&
+      freelancer.kycStatus === "VERIFIED"
+    ) {
+      const currentSnap =
+        await this.runtime.lemonwayKycProvider.retrieveAccountCapabilities({
+          providerAccountId: walletId,
+        });
+      if (!currentSnap.canReceiveFreelancerPayout) {
+        await this.runtime.lemonwayEmulator.ensureVerifiedBeneficiaryWithPayoutIban(
+          {
+            accountId: walletId,
+            email: freelancer.email,
+            companyName: freelancer.businessName || freelancer.displayName,
+            siret: freelancer.siret || "89241130200018",
+          }
+        );
+      }
+    }
+
+    return this.syncFreelancerLemonwayKyc({ userId: freelancer.id });
+  }
+
+  async initiateLemonwayClientFunding(params: {
+    sequestreId: string;
+    payerEmail: string;
+    rail: "CARD_CB" | "SEPA_CREDIT_TRANSFER";
+    principalAmountCents?: number;
+    rawClientToken?: string;
+    idempotencyKey?: string;
+    locale?: "fr" | "en";
+    psuIp?: string;
+    psuUserAgent?: string;
+  }): Promise<{
+    intentId: string;
+    returnNonce: string;
+    escrowWalletId: string;
+    principalAmountCents: number;
+    clientFeeShareTtcCents: number;
+    grossChargeCents: number;
+    providerReference: string | null;
+    status: ProviderAttemptStatus;
+    hostedRedirectUrl: string | null;
+    bankTransferInstructions: BankTransferInstructions | null;
+  }> {
+    const controls = await this.getPlatformControls();
+    if (controls.emergencyStopActive) {
+      throw new EmergencyStopBlockedError("initiateLemonwayClientFunding");
+    }
+
+    const seqRows = await this.db
+      .select()
+      .from(sequestres)
+      .where(eq(sequestres.id, params.sequestreId))
+      .limit(1);
+    const seq = seqRows[0];
+    if (!seq) {
+      throw new ValidationError("Séquestre introuvable");
+    }
+    if (!seq.acceptedVersion) {
+      throw new ValidationError(
+        "L'accord doit être accepté avant tout dépôt de fonds sur Lemonway"
+      );
+    }
+
+    const kycState = await this.ensureSandboxFreelancerLemonwayReady(
+      seq.freelancerId
+    );
+    if (!kycState.canAcceptClientFunding) {
+      throw new KycCapabilityBlockedError(
+        seq.freelancerId,
+        kycState.extendedStatus
+      );
+    }
+
+    const clientRows = await this.db
+      .select()
+      .from(clients)
+      .where(eq(clients.id, seq.clientId))
+      .limit(1);
+    const client = clientRows[0]!;
+
+    const msRows = await this.db
+      .select()
+      .from(milestones)
+      .where(eq(milestones.sequestreId, seq.id));
+    const sortedMs = [...msRows].sort((a, b) => a.orderIndex - b.orderIndex);
+
+    const totalFundedSoFar = sortedMs.reduce((acc, m) => acc + m.fundedCents, 0);
+    const remainingTotalUnfunded = Math.max(
+      0,
+      seq.totalAmountCents - totalFundedSoFar
+    );
+    if (remainingTotalUnfunded <= 0) {
+      throw new ValidationError("Tous les jalons de cet accord sont déjà financés");
+    }
+
+    let computedPrincipal = params.principalAmountCents;
+    if (!computedPrincipal) {
+      if (seq.fundingMode === "FULL_AMOUNT") {
+        computedPrincipal = remainingTotalUnfunded;
+      } else if (totalFundedSoFar === 0) {
+        computedPrincipal = Math.min(
+          remainingTotalUnfunded,
+          Math.round((seq.totalAmountCents * seq.depositBps) / 10_000)
+        );
+      } else {
+        const nextUnfunded = sortedMs.find((m) => m.fundedCents < m.amountCents);
+        computedPrincipal = nextUnfunded
+          ? nextUnfunded.amountCents - nextUnfunded.fundedCents
+          : remainingTotalUnfunded;
+      }
+    }
+    assertSafeMonetaryCents(computedPrincipal, "principalAmountCents");
+
+    const escrowWalletId =
+      seq.escrowWalletId ?? deriveLemonwayEscrowWalletId(seq.id);
+    const idempotencyKey =
+      params.idempotencyKey ?? `lw_fund_${seq.id}_${params.rail}_${crypto.randomUUID()}`;
+
+    const created = await this.db.transaction(async (tx) => {
+      // Release any previous unsettled reservations when the client switches rail or retries checkout
+      const openIntents = await tx
+        .select()
+        .from(paymentIntents)
+        .where(eq(paymentIntents.sequestreId, seq.id));
+      for (const prev of openIntents) {
+        if (
+          prev.idempotencyKey !== idempotencyKey &&
+          (prev.status === "REQUIRES_ACTION" ||
+            prev.status === "PROCESSING" ||
+            prev.status === "DISPATCH_PENDING")
+        ) {
+          await tx
+            .update(fundingReservations)
+            .set({ status: "RELEASED_RESERVATION" })
+            .where(
+              and(
+                eq(fundingReservations.intentId, prev.id),
+                eq(fundingReservations.status, "RESERVED")
+              )
+            );
+          await tx
+            .update(paymentIntents)
+            .set({ status: "CANCELLED", updatedAt: new Date() })
+            .where(eq(paymentIntents.id, prev.id));
+        }
+      }
+
+      const allocationResult = allocateFundingTrancheToMilestones(
+        seq.totalAmountCents,
+        computedPrincipal!,
+        sortedMs.map((m) => ({
+          id: m.id,
+          orderIndex: m.orderIndex,
+          label: m.label,
+          amountCents: m.amountCents,
+          fundedCents: m.fundedCents,
+          releasedCents: m.releasedCents,
+          refundedCents: m.refundedCents,
+          status: m.status,
+        }))
+      );
+
+      const trustTier = TrustTierService.resolveTier({
+        cleanCompletedCount: client.cleanCompletedCount,
+        injectedTrustedOverride: client.injectedTrustedTier,
+      });
+
+      const milestoneById = new Map(sortedMs.map((m) => [m.id, m]));
+      const allocatedPricing = calculateAllocatedTranchePricing({
+        allocations: allocationResult.allocations.map((s) => {
+          const msRow = milestoneById.get(s.milestoneId);
+          return {
+            milestoneId: s.milestoneId,
+            label: msRow?.label,
+            allocatedCents: s.allocatedCents,
+            milestoneTotalCents: msRow?.amountCents ?? s.allocatedCents,
+            previouslyQuotedPrincipalCents: msRow?.fundedCents ?? 0,
+            previouslyQuotedFeeHtCents: 0,
+          };
+        }),
+        feeBearer: seq.feeBearer,
+      });
+
+      const feeSpec = buildImmutableFeeQuoteSnapshot({
+        principalBaseCents: computedPrincipal!,
+        estimatedFeeHtCents: allocatedPricing.feeHtCents,
+        estimatedVatCents: allocatedPricing.vatCents,
+        clientFeeHtCents: allocatedPricing.clientFeeHtCents,
+        clientVatCents: allocatedPricing.clientVatCents,
+        freelancerFeeHtCents: allocatedPricing.freelancerFeeHtCents,
+        freelancerVatCents: allocatedPricing.freelancerVatCents,
+        tranches: allocatedPricing.tranches,
+        rateCardVersion: FLAT_RATE_CARD_VERSION,
+        relationshipTier: trustTier,
+        tierEvidenceSummary: `lemonway_sandbox_v2;flat_490bps_ht_min_900c;tranches=${allocatedPricing.tranches.length}`,
+        feeBearer: seq.feeBearer,
+        feeCollectionEnabled: true,
+      });
+
+      const cardMaxCents = this.runtime.config.CARD_MAX_PER_INTENT_CENTS;
+      if (
+        params.rail === "CARD_CB" &&
+        feeSpec.grossClientChargeCents > cardMaxCents
+      ) {
+        throw new ValidationError(
+          `Le paiement par carte bancaire est plafonné à ${(
+            cardMaxCents / 100
+          ).toFixed(2)} € par opération (montant demandé : ${(
+            feeSpec.grossClientChargeCents / 100
+          ).toFixed(
+            2
+          )} € TTC). Utilisez le virement SEPA via IBAN virtuel dédié Lemonway.`
+        );
+      }
+
+      const feeQuoteId = `fq_${crypto.randomUUID()}`;
+      await tx.insert(feeQuotes).values({
+        id: feeQuoteId,
+        sequestreId: seq.id,
+        agreementVersion: seq.acceptedVersion!,
+        rateCardVersion: feeSpec.rateCardVersion,
+        relationshipTier: feeSpec.relationshipTier,
+        tierEvidenceSummary: feeSpec.tierEvidenceSummary,
+        feeBearer: feeSpec.feeBearer,
+        principalBaseCents: feeSpec.principalBaseCents,
+        feeHtCents: feeSpec.feeHtCents,
+        vatRateBps: feeSpec.vatRateBps,
+        vatCents: feeSpec.vatCents,
+        feeTtcCents: feeSpec.feeTtcCents,
+        clientShareTtcCents: feeSpec.clientFeeShareTtcCents,
+        freelancerShareTtcCents: feeSpec.freelancerFeeShareTtcCents,
+        grossChargeCents: feeSpec.grossClientChargeCents,
+        netSettlementCents: feeSpec.netFreelancerSettlementCents,
+        trancheBreakdownJson: allocatedPricing.tranches,
+        feeCollectionEnabled: true,
+      });
+
+      const intentId = `pi_${crypto.randomUUID()}`;
+      const returnNonce = generateRandomToken("rn").rawToken;
+      const requestFingerprint = crypto
+        .createHash("sha256")
+        .update(
+          serializeCanonicalIntentFingerprintInput({
+            sequestreId: seq.id,
+            agreementVersion: seq.acceptedVersion!,
+            payerIdentifier: params.payerEmail,
+            rail: params.rail,
+            allocations: allocationResult.allocations.map((s) => ({
+              milestoneId: s.milestoneId,
+              amountCents: s.allocatedCents,
+            })),
+            amountCents: computedPrincipal!,
+            currency: "EUR",
+            feeQuoteId,
+            returnNonce,
+            actorId: params.payerEmail,
+          })
+        )
+        .digest("hex");
+
+      await tx.insert(paymentIntents).values({
+        id: intentId,
+        sequestreId: seq.id,
+        agreementVersion: seq.acceptedVersion!,
+        actorId: params.payerEmail,
+        actorRole: "CLIENT",
+        idempotencyKey,
+        requestFingerprint,
+        rail: params.rail,
+        amountCents: computedPrincipal!,
+        grossChargeCents: feeSpec.grossClientChargeCents,
+        currency: "EUR",
+        feeQuoteId,
+        status: "DISPATCH_PENDING",
+        returnNonce,
+        environmentMode: "sandbox",
+      });
+
+      for (const slice of allocationResult.allocations) {
+        await tx.insert(fundingReservations).values({
+          id: `fres_${crypto.randomUUID()}`,
+          intentId,
+          sequestreId: seq.id,
+          milestoneId: slice.milestoneId,
+          reservedCents: slice.allocatedCents,
+          status: "RESERVED",
+        });
+      }
+
+      await tx.insert(hostedReturnNonces).values({
+        nonce: returnNonce,
+        sequestreId: seq.id,
+        intentId,
+        status: "ISSUED",
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      });
+
+      await tx
+        .update(sequestres)
+        .set({
+          escrowWalletId,
+          feeQuoteId,
+          environmentMode: "sandbox",
+          updatedAt: new Date(),
+        })
+        .where(eq(sequestres.id, seq.id));
+
+      const attemptId = `att_${crypto.randomUUID()}`;
+      const attemptIdempotencyKey = `${idempotencyKey}:attempt:1`;
+      await tx.insert(providerAttempts).values({
+        id: attemptId,
+        intentId,
+        sequestreId: seq.id,
+        attemptNumber: 1,
+        idempotencyKey: attemptIdempotencyKey,
+        requestFingerprint,
+        providerReference: null,
+        dispatchStatus: "DISPATCH_PENDING",
+      });
+
+      await tx.insert(outboxEvents).values({
+        id: `obx_${crypto.randomUUID()}`,
+        sequestreId: seq.id,
+        eventType: "lemonway_payment_intent.dispatch",
+        payloadJson: {
+          intentId,
+          escrowWalletId,
+          grossChargeCents: feeSpec.grossClientChargeCents,
+        },
+        status: "PENDING",
+      });
+
+      return {
+        intentId,
+        returnNonce,
+        requestFingerprint,
+        attemptId,
+        attemptIdempotencyKey,
+        feeSpec,
+      };
+    });
+
+    const tokenQs = params.rawClientToken
+      ? `token=${encodeURIComponent(params.rawClientToken)}`
+      : "";
+    const langQs = params.locale === "en" ? "lang=en" : "lang=fr";
+    const returnSuffix = [tokenQs, langQs].filter(Boolean).join("&");
+
+    const returnOrigin = this.runtime.config.LEMONWAY_USE_LOCAL_EMULATOR
+      ? ""
+      : this.runtime.config.APP_URL;
+
+    const outcome =
+      await this.runtime.lemonwaySandboxAdapter.createHostedFundingAttempt({
+        intentId: created.intentId,
+        sequestreId: seq.id,
+        agreementVersion: seq.acceptedVersion!,
+        amountCents: created.feeSpec.grossClientChargeCents,
+        clientFeeTtcCents: created.feeSpec.clientFeeShareTtcCents,
+        escrowWalletId,
+        currency: "EUR",
+        rail: params.rail,
+        idempotencyKey: created.attemptIdempotencyKey,
+        requestFingerprint: created.requestFingerprint,
+        hostedReturnUrl: `${returnOrigin}/s/return/${created.returnNonce}${
+          returnSuffix ? `?${returnSuffix}` : ""
+        }`,
+        hostedCancelUrl: `${returnOrigin}/s/return/${created.returnNonce}?cancelled=1${
+          returnSuffix ? `&${returnSuffix}` : ""
+        }`,
+        payerEmail: params.payerEmail,
+        payeeProviderAccountId: kycState.providerAccountId,
+        psuIp: params.psuIp,
+        psuUserAgent: params.psuUserAgent,
+      });
+
+    await this.db.transaction(async (tx) => {
+      await tx
+        .update(providerAttempts)
+        .set({
+          providerReference: outcome.providerReference,
+          dispatchStatus: outcome.attemptStatus,
+          failureClassification: outcome.failureClassification,
+          failureMessage: outcome.failureMessage,
+          updatedAt: new Date(),
+        })
+        .where(eq(providerAttempts.id, created.attemptId));
+
+      await tx
+        .update(paymentIntents)
+        .set({
+          status: outcome.attemptStatus,
+          hostedRedirectUrl: outcome.hostedRedirectUrl,
+          bankTransferInstructionsJson: outcome.bankTransferInstructions ?? null,
+          updatedAt: new Date(),
+        })
+        .where(eq(paymentIntents.id, created.intentId));
+
+      if (outcome.providerReference) {
+        await tx.insert(payments).values({
+          id: `pay_${crypto.randomUUID()}`,
+          sequestreId: seq.id,
+          milestoneId: null,
+          fundingType:
+            seq.fundingMode === "FULL_AMOUNT"
+              ? "FULL_FUNDING"
+              : totalFundedSoFar === 0
+                ? "INITIAL_ACOMPTE"
+                : "MILESTONE_TOP_UP",
+          method: params.rail === "CARD_CB" ? "CARD" : "SEPA_TRANSFER",
+          scenario: "LEMONWAY_SANDBOX_V2",
+          amountCents: created.feeSpec.grossClientChargeCents,
+          currency: "EUR",
+          status: outcome.attemptStatus === "FAILED" ? "FAILED" : "PENDING",
+          providerReference: outcome.providerReference,
+          intentId: created.intentId,
+          rail: params.rail,
+          failureReason: outcome.failureMessage,
+        });
+      }
+
+      if (outcome.attemptStatus === "FAILED") {
+        await tx
+          .update(fundingReservations)
+          .set({ status: "RELEASED_RESERVATION" })
+          .where(eq(fundingReservations.intentId, created.intentId));
+      }
+    });
+
+    await this.db.insert(auditLogs).values({
+      id: `aud_${crypto.randomUUID()}`,
+      sequestreId: seq.id,
+      actorRole: "CLIENT",
+      actorLabel: client.companyName,
+      action:
+        params.rail === "CARD_CB"
+          ? "lemonway.card_webkit_initialized"
+          : "lemonway.virtual_iban_issued",
+      summaryFr:
+        params.rail === "CARD_CB"
+          ? `Session Lemonway WebKit 3DS v2 initialisée (${(
+              created.feeSpec.grossClientChargeCents / 100
+            ).toFixed(2)} € TTC sur portefeuille cantonné ${escrowWalletId}).`
+          : `IBAN virtuel dédié Lemonway émis (${
+              outcome.bankTransferInstructions?.iban ?? escrowWalletId
+            }) pour ${(created.feeSpec.grossClientChargeCents / 100).toFixed(
+              2
+            )} € TTC.`,
+      summaryEn:
+        params.rail === "CARD_CB"
+          ? `Lemonway WebKit 3DS v2 checkout initialized (€${(
+              created.feeSpec.grossClientChargeCents / 100
+            ).toFixed(2)} gross on segregated wallet ${escrowWalletId}).`
+          : `Dedicated Lemonway Virtual IBAN issued (${
+              outcome.bankTransferInstructions?.iban ?? escrowWalletId
+            }) for €${(created.feeSpec.grossClientChargeCents / 100).toFixed(2)}.`,
+      metadataJson: {
+        intentId: created.intentId,
+        escrowWalletId,
+        providerReference: outcome.providerReference,
+        principalCents: created.feeSpec.principalBaseCents,
+        clientFeeShareTtcCents: created.feeSpec.clientFeeShareTtcCents,
+        grossChargeCents: created.feeSpec.grossClientChargeCents,
+      },
+    });
+
+    return {
+      intentId: created.intentId,
+      returnNonce: created.returnNonce,
+      escrowWalletId,
+      principalAmountCents: created.feeSpec.principalBaseCents,
+      clientFeeShareTtcCents: created.feeSpec.clientFeeShareTtcCents,
+      grossChargeCents: created.feeSpec.grossClientChargeCents,
+      providerReference: outcome.providerReference,
+      status: outcome.attemptStatus,
+      hostedRedirectUrl: outcome.hostedRedirectUrl,
+      bankTransferInstructions: outcome.bankTransferInstructions ?? null,
+    };
+  }
+
+  async simulateLemonwayVirtualIbanArrival(params: { intentId: string }) {
+    if (!this.runtime.config.LEMONWAY_USE_LOCAL_EMULATOR) {
+      throw new ValidationError(
+        "Simulated wire arrival is only available when LEMONWAY_USE_LOCAL_EMULATOR=true"
+      );
+    }
+
+    const intentRows = await this.db
+      .select()
+      .from(paymentIntents)
+      .where(eq(paymentIntents.id, params.intentId))
+      .limit(1);
+    const intent = intentRows[0];
+    if (!intent) {
+      throw new ValidationError(`PaymentIntent not found: ${params.intentId}`);
+    }
+    const seqRows = await this.db
+      .select()
+      .from(sequestres)
+      .where(eq(sequestres.id, intent.sequestreId))
+      .limit(1);
+    const seq = seqRows[0]!;
+    const escrowWalletId =
+      seq.escrowWalletId ?? deriveLemonwayEscrowWalletId(seq.id);
+    const grossCents = intent.grossChargeCents ?? intent.amountCents;
+
+    const attempts = await this.db
+      .select()
+      .from(providerAttempts)
+      .where(eq(providerAttempts.intentId, intent.id))
+      .orderBy(desc(providerAttempts.attemptNumber));
+    const idempKey = attempts[0]?.idempotencyKey ?? intent.idempotencyKey;
+
+    const comment = `TANGO|INTENT:${intent.id}|IDEMP:${idempKey}|SEQ:${seq.id}`;
+    const wire =
+      await this.runtime.lemonwayEmulator.simulateIncomingVirtualIbanWire({
+        accountId: escrowWalletId,
+        amountCents: grossCents,
+        comment,
+        webhookSecret: this.runtime.config.PSP_WEBHOOK_SECRET,
+      });
+
+    const wireProviderRef = `LW_MIN_${wire.transaction.id}`;
+    const existingPayment = await this.db
+      .select()
+      .from(payments)
+      .where(eq(payments.intentId, intent.id))
+      .limit(1);
+
+    if (existingPayment[0]) {
+      await this.db
+        .update(payments)
+        .set({
+          providerReference: wireProviderRef,
+          updatedAt: new Date(),
+        })
+        .where(eq(payments.id, existingPayment[0].id));
+    } else {
+      await this.db.insert(payments).values({
+        id: `pay_${crypto.randomUUID()}`,
+        sequestreId: seq.id,
+        milestoneId: null,
+        fundingType: "INITIAL_ACOMPTE",
+        method: "SEPA_TRANSFER",
+        scenario: "LEMONWAY_SANDBOX_V2",
+        amountCents: grossCents,
+        currency: "EUR",
+        status: "PENDING",
+        providerReference: wireProviderRef,
+        intentId: intent.id,
+        rail: "SEPA_CREDIT_TRANSFER",
+      });
+    }
+
+    if (attempts[0]) {
+      await this.db
+        .update(providerAttempts)
+        .set({
+          providerReference: wireProviderRef,
+          updatedAt: new Date(),
+        })
+        .where(eq(providerAttempts.id, attempts[0].id));
+    }
+
+    return this.ingestLemonwaySandboxWebhook({
+      rawBody: wire.webhook.rawBody,
+      signatureHeader: wire.webhook.signatureHeader,
+    });
+  }
+
+  async syncLemonwayFundingIntent(params: { intentId: string }) {
+    const intentRows = await this.db
+      .select()
+      .from(paymentIntents)
+      .where(eq(paymentIntents.id, params.intentId))
+      .limit(1);
+    const intent = intentRows[0];
+    if (!intent) {
+      throw new ValidationError(`PaymentIntent not found: ${params.intentId}`);
+    }
+    if (intent.status === "SUCCEEDED") {
+      return { status: intent.status, settled: true };
+    }
+
+    const attempts = await this.db
+      .select()
+      .from(providerAttempts)
+      .where(eq(providerAttempts.intentId, intent.id))
+      .orderBy(desc(providerAttempts.attemptNumber));
+    const latest = attempts[0];
+    if (!latest) {
+      return { status: intent.status, settled: false };
+    }
+
+    const lookedUp =
+      await this.runtime.lemonwaySandboxAdapter.lookupAttemptOutcome({
+        idempotencyKey: latest.idempotencyKey,
+        providerReference: latest.providerReference,
+      });
+
+    if (
+      (lookedUp.attemptStatus === "SUCCEEDED" ||
+        lookedUp.attemptStatus === "FAILED") &&
+      lookedUp.providerReference?.startsWith("LW_MIN_")
+    ) {
+      const numericTxId = Number.parseInt(
+        lookedUp.providerReference.replace("LW_MIN_", ""),
+        10
+      );
+      if (Number.isFinite(numericTxId)) {
+        const synthNotif: LemonwayV2WebhookPayload = {
+          EventId: `lw_sync_min_${numericTxId}_${lookedUp.attemptStatus.toLowerCase()}`,
+          NotifCategory:
+            intent.rail === "SEPA_CREDIT_TRANSFER"
+              ? LEMONWAY_NOTIF_CATEGORY.MONEYIN_BANKWIRE
+              : LEMONWAY_NOTIF_CATEGORY.MONEYIN_CARD,
+          IdTransaction: numericTxId,
+          Status: lookedUp.attemptStatus === "SUCCEEDED" ? 0 : 6,
+          Date: Math.floor(Date.now() / 1000),
+        };
+        const rawBody = JSON.stringify(synthNotif);
+        const signatureHeader = signWebhookWithKeyId({
+          rawBody,
+          secret: this.runtime.config.PSP_WEBHOOK_SECRET,
+          keyId: "lw-verify-by-fetch",
+        });
+        await this.ingestLemonwaySandboxWebhook({ rawBody, signatureHeader });
+      }
+    }
+
+    const refreshed = (
+      await this.db
+        .select()
+        .from(paymentIntents)
+        .where(eq(paymentIntents.id, intent.id))
+        .limit(1)
+    )[0]!;
+    return {
+      status: refreshed.status,
+      settled: refreshed.status === "SUCCEEDED",
+    };
+  }
+
+  async approveMilestoneViaLemonway(params: {
+    sequestreId: string;
+    milestoneId: string;
+    approvedByLabel?: string;
+    disputeId?: string | null;
+  }) {
+    const controls = await this.getPlatformControls();
+    if (controls.emergencyStopActive) {
+      throw new EmergencyStopBlockedError("approveMilestoneViaLemonway");
+    }
+
+    const seqRows = await this.db
+      .select()
+      .from(sequestres)
+      .where(eq(sequestres.id, params.sequestreId))
+      .limit(1);
+    const seq = seqRows[0];
+    if (!seq) {
+      throw new ValidationError("Séquestre introuvable");
+    }
+    if (seq.reconciliationHold) {
+      throw new ReconciliationHoldBlockedError(
+        seq.id,
+        seq.reconciliationHoldReason
+      );
+    }
+
+    const msRows = await this.db
+      .select()
+      .from(milestones)
+      .where(eq(milestones.id, params.milestoneId))
+      .limit(1);
+    const ms = msRows[0];
+    if (!ms || ms.sequestreId !== seq.id) {
+      throw new ValidationError("Jalon introuvable");
+    }
+    if (ms.status === "RELEASED") {
+      return { alreadyReleased: true, milestoneId: ms.id };
+    }
+    if (
+      ms.status !== "SUBMITTED" &&
+      ms.status !== "APPROVED" &&
+      ms.status !== "RELEASE_PENDING"
+    ) {
+      throw new ValidationError(
+        `Le jalon doit être soumis avant approbation et libération (statut actuel : ${ms.status})`
+      );
+    }
+
+    const openDisputes = (
+      await this.db
+        .select()
+        .from(disputes)
+        .where(eq(disputes.milestoneId, ms.id))
+    ).some((d) => isDisputeOpenStatus(d.status) && d.id !== params.disputeId);
+    if (openDisputes) {
+      throw new ValidationError(
+        "Libération bloquée : un litige ouvert existe sur ce jalon"
+      );
+    }
+
+    const kycState = await this.ensureSandboxFreelancerLemonwayReady(
+      seq.freelancerId
+    );
+    if (!kycState.canReceiveFreelancerPayout) {
+      throw new KycCapabilityBlockedError(
+        seq.freelancerId,
+        kycState.extendedStatus
+      );
+    }
+
+    const principalToRelease = ms.fundedCents - ms.releasedCents - ms.refundedCents;
+    if (principalToRelease <= 0) {
+      throw new ValidationError("Aucun principal sécurisé disponible à libérer");
+    }
+
+    const allocatedPricing = calculateAllocatedTranchePricing({
+      allocations: [
+        {
+          milestoneId: ms.id,
+          label: ms.label,
+          allocatedCents: principalToRelease,
+          milestoneTotalCents: ms.amountCents,
+        },
+      ],
+      feeBearer: seq.feeBearer,
+    });
+    const platformFeeTtcCents = allocatedPricing.feeTtcCents;
+    const freelancerFeeTtcCents =
+      allocatedPricing.freelancerFeeHtCents +
+      allocatedPricing.freelancerVatCents;
+    const netFreelancerPayoutCents = principalToRelease - freelancerFeeTtcCents;
+
+    const escrowWalletId =
+      seq.escrowWalletId ?? deriveLemonwayEscrowWalletId(seq.id);
+    const idempotencyKey = `lw_rel_${seq.id}_${ms.id}_${principalToRelease}`;
+    const requestFingerprint = crypto
+      .createHash("sha256")
+      .update(`LW_REL|${seq.id}|${ms.id}|${principalToRelease}|${platformFeeTtcCents}`)
+      .digest("hex");
+
+    // Idempotency & crash-recovery resume: reuse existing instructionId so
+    // `psp_instruction_legs` skips any P2P / Money-Out legs already executed.
+    const existingInstruction = (
+      await this.db
+        .select()
+        .from(pspInstructions)
+        .where(eq(pspInstructions.idempotencyKey, idempotencyKey))
+        .limit(1)
+    )[0];
+
+    if (existingInstruction?.status === "SUCCEEDED") {
+      return {
+        alreadyReleased: true,
+        instructionId: existingInstruction.id,
+        providerReference: existingInstruction.providerReference,
+        principalReleasedCents: principalToRelease,
+        netFreelancerPayoutCents,
+        platformFeeTtcCents,
+        feeHtCents: allocatedPricing.feeHtCents,
+        vatCents: allocatedPricing.vatCents,
+      };
+    }
+
+    const instructionId =
+      existingInstruction?.id ?? `inst_lw_rel_${crypto.randomUUID()}`;
+    const provisionalRef =
+      existingInstruction?.providerReference ??
+      `pending_lw_rel_${instructionId.slice(0, 18)}`;
+
+    if (!existingInstruction) {
+      await this.db.transaction(async (tx) => {
+        await tx
+          .update(milestones)
+          .set({
+            status: "RELEASE_PENDING",
+            approvedAt: ms.approvedAt ?? new Date(),
+            updatedAt: new Date(),
+          })
+          .where(eq(milestones.id, ms.id));
+
+        await tx.insert(pspInstructions).values({
+          id: instructionId,
+          sequestreId: seq.id,
+          milestoneId: ms.id,
+          disputeId: params.disputeId ?? null,
+          idempotencyKey,
+          requestFingerprint,
+          instructionType: "RELEASE",
+          amountCents: principalToRelease,
+          platformFeeTtcCents,
+          providerReference: provisionalRef,
+          status: "PENDING",
+        });
+
+        await tx.insert(outboxEvents).values({
+          id: `obx_${crypto.randomUUID()}`,
+          sequestreId: seq.id,
+          eventType: "lemonway_release.dispatch",
+          payloadJson: {
+            instructionId,
+            principalToRelease,
+            netFreelancerPayoutCents,
+            platformFeeTtcCents,
+          },
+          status: "PENDING",
+        });
+      });
+    }
+
+    const outcome =
+      await this.runtime.lemonwaySandboxAdapter.dispatchReleasePayout({
+        instructionId,
+        sequestreId: seq.id,
+        milestoneId: ms.id,
+        amountCents: netFreelancerPayoutCents,
+        platformFeeCents: platformFeeTtcCents,
+        escrowWalletId,
+        feeWalletId: this.runtime.config.LEMONWAY_MERCHANT_SC_ACCOUNT_ID,
+        payeeProviderAccountId: kycState.providerAccountId,
+        currency: "EUR",
+        idempotencyKey,
+        requestFingerprint,
+      });
+
+    const finalProviderRef = outcome.providerReference ?? provisionalRef;
+    await this.db
+      .update(pspInstructions)
+      .set({
+        providerReference: finalProviderRef,
+        secondaryProviderReference:
+          outcome.secondaryProviderReference ??
+          existingInstruction?.secondaryProviderReference ??
+          null,
+        status: outcome.attemptStatus === "FAILED" ? "FAILED" : "PENDING",
+        failureReason: outcome.failureMessage,
+        updatedAt: new Date(),
+      })
+      .where(eq(pspInstructions.id, instructionId));
+
+    if (outcome.attemptStatus === "FAILED") {
+      throw new ValidationError(
+        outcome.failureMessage ?? "Échec du virement de libération Lemonway"
+      );
+    }
+
+    if (outcome.attemptStatus === "UNKNOWN_OUTCOME") {
+      return {
+        alreadyReleased: false,
+        instructionId,
+        providerReference: finalProviderRef,
+        attemptStatus: "UNKNOWN_OUTCOME" as const,
+        principalReleasedCents: principalToRelease,
+        netFreelancerPayoutCents,
+        platformFeeTtcCents,
+        feeHtCents: allocatedPricing.feeHtCents,
+        vatCents: allocatedPricing.vatCents,
+      };
+    }
+
+    if (
+      outcome.attemptStatus === "SUCCEEDED" &&
+      finalProviderRef.startsWith("LW_MOUT_")
+    ) {
+      const moneyOutId = Number.parseInt(
+        finalProviderRef.replace("LW_MOUT_", ""),
+        10
+      );
+      const notif: LemonwayV2WebhookPayload = {
+        EventId: `lw_wh_mout_${moneyOutId}_settled`,
+        NotifCategory: LEMONWAY_NOTIF_CATEGORY.MONEYOUT_STATUS,
+        IdTransaction: moneyOutId,
+        AccountId: kycState.providerAccountId,
+        Status: 0,
+        Amount: (netFreelancerPayoutCents / 100).toFixed(2),
+        Comment: `TANGO|PAYOUT:${instructionId}`,
+        Date: Math.floor(Date.now() / 1000),
+      };
+      const rawBody = JSON.stringify(notif);
+      const signatureHeader = signWebhookWithKeyId({
+        rawBody,
+        secret: this.runtime.config.PSP_WEBHOOK_SECRET,
+        keyId: "lw-mout-confirm",
+      });
+      await this.ingestLemonwaySandboxWebhook({ rawBody, signatureHeader });
+    }
+
+    return {
+      alreadyReleased: false,
+      instructionId,
+      providerReference: finalProviderRef,
+      principalReleasedCents: principalToRelease,
+      netFreelancerPayoutCents,
+      platformFeeTtcCents,
+      feeHtCents: allocatedPricing.feeHtCents,
+      vatCents: allocatedPricing.vatCents,
+    };
+  }
+
+  async refundMilestoneViaLemonway(params: {
+    sequestreId: string;
+    milestoneId: string;
+    nonRefundablePspFeeCents?: number;
+    disputeId?: string | null;
+    reason?: string;
+  }) {
+    const seqRows = await this.db
+      .select()
+      .from(sequestres)
+      .where(eq(sequestres.id, params.sequestreId))
+      .limit(1);
+    const seq = seqRows[0];
+    if (!seq) {
+      throw new ValidationError("Séquestre introuvable");
+    }
+
+    const msRows = await this.db
+      .select()
+      .from(milestones)
+      .where(eq(milestones.id, params.milestoneId))
+      .limit(1);
+    const ms = msRows[0];
+    if (!ms || ms.sequestreId !== seq.id) {
+      throw new ValidationError("Jalon introuvable");
+    }
+
+    const refundablePrincipal = ms.fundedCents - ms.releasedCents - ms.refundedCents;
+    if (refundablePrincipal <= 0) {
+      throw new ValidationError(
+        "Aucun principal sécurisé disponible à rembourser sur ce jalon"
+      );
+    }
+
+    const allocatedPricing = calculateAllocatedTranchePricing({
+      allocations: [
+        {
+          milestoneId: ms.id,
+          label: ms.label,
+          allocatedCents: refundablePrincipal,
+          milestoneTotalCents: ms.amountCents,
+        },
+      ],
+      feeBearer: seq.feeBearer,
+    });
+    const unearnedClientFeeTtc =
+      allocatedPricing.clientFeeHtCents + allocatedPricing.clientVatCents;
+
+    const settledPayments = (
+      await this.db
+        .select()
+        .from(payments)
+        .where(
+          and(
+            eq(payments.sequestreId, seq.id),
+            eq(payments.status, "SUCCEEDED")
+          )
+        )
+    )
+      .filter((p) => p.providerReference.startsWith("LW_MIN_"))
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+
+    const sourcePay = settledPayments[0];
+    if (!sourcePay) {
+      throw new ValidationError(
+        "Aucune transaction Money-In Lemonway réglée trouvée pour ce remboursement"
+      );
+    }
+
+    const pspFeeCents = params.nonRefundablePspFeeCents ?? 0;
+    const refundCalc = calculateRefundNetOfPspFee({
+      fundedPrincipalCents: refundablePrincipal,
+      fundedClientFeeTtcCents: unearnedClientFeeTtc,
+      nonRefundablePspFeeCents: pspFeeCents,
+    });
+
+    const idempotencyKey = `lw_ref_${seq.id}_${ms.id}_${refundablePrincipal}`;
+    const requestFingerprint = crypto
+      .createHash("sha256")
+      .update(
+        `LW_REF|${seq.id}|${ms.id}|${refundCalc.netClientRefundCents}|psp:${pspFeeCents}`
+      )
+      .digest("hex");
+    const escrowWalletId =
+      seq.escrowWalletId ?? deriveLemonwayEscrowWalletId(seq.id);
+
+    const existingInstruction = (
+      await this.db
+        .select()
+        .from(pspInstructions)
+        .where(eq(pspInstructions.idempotencyKey, idempotencyKey))
+        .limit(1)
+    )[0];
+
+    if (existingInstruction?.status === "SUCCEEDED") {
+      return {
+        instructionId: existingInstruction.id,
+        providerReference: existingInstruction.providerReference,
+        refundedPrincipalCents: refundablePrincipal,
+        refundedClientFeeTtcCents: unearnedClientFeeTtc,
+        nonRefundablePspFeeCents: pspFeeCents,
+        netClientRefundCents: refundCalc.netClientRefundCents,
+      };
+    }
+
+    const instructionId =
+      existingInstruction?.id ?? `inst_lw_ref_${crypto.randomUUID()}`;
+    const provisionalRef =
+      existingInstruction?.providerReference ??
+      `pending_lw_ref_${instructionId.slice(0, 18)}`;
+
+    if (!existingInstruction) {
+      await this.db.insert(pspInstructions).values({
+        id: instructionId,
+        sequestreId: seq.id,
+        milestoneId: ms.id,
+        disputeId: params.disputeId ?? null,
+        sourcePaymentId: sourcePay.id,
+        idempotencyKey,
+        requestFingerprint,
+        instructionType: "REFUND",
+        amountCents: refundCalc.netClientRefundCents,
+        nonRefundablePspFeeCents: pspFeeCents,
+        providerReference: provisionalRef,
+        status: "PENDING",
+      });
+    }
+
+    const outcome =
+      await this.runtime.lemonwaySandboxAdapter.dispatchSourceRefund({
+        instructionId,
+        sequestreId: seq.id,
+        milestoneId: ms.id,
+        originalPaymentProviderRef: sourcePay.providerReference,
+        amountCents: refundCalc.netClientRefundCents,
+        nonRefundablePspFeeCents: pspFeeCents,
+        escrowWalletId,
+        feeWalletId: this.runtime.config.LEMONWAY_MERCHANT_SC_ACCOUNT_ID,
+        currency: "EUR",
+        idempotencyKey,
+        requestFingerprint,
+      });
+
+    const finalProviderRef = outcome.providerReference ?? provisionalRef;
+    await this.db
+      .update(pspInstructions)
+      .set({
+        providerReference: finalProviderRef,
+        secondaryProviderReference:
+          outcome.secondaryProviderReference ??
+          existingInstruction?.secondaryProviderReference ??
+          null,
+        status: outcome.attemptStatus === "FAILED" ? "FAILED" : "PENDING",
+        failureReason: outcome.failureMessage,
+        updatedAt: new Date(),
+      })
+      .where(eq(pspInstructions.id, instructionId));
+
+    if (outcome.attemptStatus === "FAILED") {
+      throw new ValidationError(
+        outcome.failureMessage ?? "Échec du remboursement Lemonway"
+      );
+    }
+
+    if (outcome.attemptStatus === "UNKNOWN_OUTCOME") {
+      return {
+        instructionId,
+        providerReference: finalProviderRef,
+        attemptStatus: "UNKNOWN_OUTCOME" as const,
+        refundedPrincipalCents: refundablePrincipal,
+        refundedClientFeeTtcCents: unearnedClientFeeTtc,
+        nonRefundablePspFeeCents: pspFeeCents,
+        netClientRefundCents: refundCalc.netClientRefundCents,
+      };
+    }
+
+    if (
+      outcome.attemptStatus === "SUCCEEDED" &&
+      finalProviderRef.startsWith("LW_REF_")
+    ) {
+      const refundId = Number.parseInt(
+        finalProviderRef.replace("LW_REF_", ""),
+        10
+      );
+      const notif: LemonwayV2WebhookPayload = {
+        EventId: `lw_wh_ref_${refundId}_settled`,
+        NotifCategory: LEMONWAY_NOTIF_CATEGORY.MONEYIN_REFUND,
+        IdTransaction: refundId,
+        AccountId: seq.escrowWalletId ?? undefined,
+        Status: 0,
+        Amount: (refundCalc.netClientRefundCents / 100).toFixed(2),
+        Comment: `TANGO|REFUND:${instructionId}`,
+        Date: Math.floor(Date.now() / 1000),
+      };
+      const rawBody = JSON.stringify(notif);
+      const signatureHeader = signWebhookWithKeyId({
+        rawBody,
+        secret: this.runtime.config.PSP_WEBHOOK_SECRET,
+        keyId: "lw-ref-confirm",
+      });
+      await this.ingestLemonwaySandboxWebhook({ rawBody, signatureHeader });
+    }
+
+    return {
+      instructionId,
+      providerReference: finalProviderRef,
+      refundedPrincipalCents: refundablePrincipal,
+      refundedClientFeeTtcCents: unearnedClientFeeTtc,
+      nonRefundablePspFeeCents: pspFeeCents,
+      netClientRefundCents: refundCalc.netClientRefundCents,
+    };
+  }
+
+  /**
+   * Verifies inbound Lemonway webhook authentication (HMAC header OR native secret URL
+   * token + IP allowlist), executes mandatory server-to-server Verify-by-Fetch against
+   * DirectKit REST v2 for every event category, correlates Dedicated Virtual IBAN wires
+   * without relying on client bank memos, handles chargebacks/SEPA recalls, and
+   * atomically applies CHART_V2_PRODUCTION_DRAFT multi-line journals.
+   */
+  async ingestLemonwaySandboxWebhook(params: {
+    rawBody: string;
+    signatureHeader?: string;
+    webhookToken?: string;
+    sourceIp?: string;
+  }) {
+    const allowedIps = this.runtime.config.LEMONWAY_ALLOWED_IPS
+      ? this.runtime.config.LEMONWAY_ALLOWED_IPS.split(",")
+          .map((ip) => ip.trim())
+          .filter(Boolean)
+      : [];
+    const lwEnv =
+      this.runtime.capabilities.paymentsMode === "live" ? "live" : "sandbox";
+
+    let verified;
+    try {
+      verified = await verifyAndNormalizeLemonwayWebhook({
+        rawBody: params.rawBody,
+        signatureHeader: params.signatureHeader,
+        webhookToken: params.webhookToken,
+        expectedWebhookToken: this.runtime.config.LEMONWAY_WEBHOOK_TOKEN,
+        sourceIp: params.sourceIp,
+        allowedIps,
+        activeSecret: this.runtime.config.PSP_WEBHOOK_SECRET,
+        previousSecret:
+          this.runtime.config.PSP_WEBHOOK_PREVIOUS_SECRET || undefined,
+        client: this.runtime.lemonwayClient,
+        environment: lwEnv,
+      });
+    } catch (err) {
+      const rejectionId = computeWebhookRejectionId(
+        params.rawBody,
+        params.signatureHeader || params.webhookToken || "no-auth"
+      );
+      await this.db
+        .insert(webhookRejections)
+        .values({
+          id: rejectionId,
+          claimedEventId: null,
+          rejectionReason:
+            err instanceof Error
+              ? err.message
+              : "Lemonway webhook verification failed",
+          payloadSha256: computePayloadSha256(params.rawBody),
+        })
+        .onConflictDoNothing();
+      throw new AuthorizationError(
+        err instanceof Error
+          ? err.message
+          : "Lemonway webhook verification failed"
+      );
+    }
+
+    const event = verified.canonicalEvent;
+
+    const existingInbox = await this.db
+      .select()
+      .from(webhookInbox)
+      .where(eq(webhookInbox.eventId, event.eventId))
+      .limit(1);
+    if (existingInbox[0]?.processingStatus === "PROCESSED") {
+      return {
+        alreadyProcessed: true,
+        eventId: event.eventId,
+        eventType: event.eventType,
+      };
+    }
+
+    let matchedPayment = (
+      await this.db
+        .select()
+        .from(payments)
+        .where(eq(payments.providerReference, event.providerReference))
+        .limit(1)
+    )[0];
+    let vibanReboundFromRef: string | null = null;
+    let vibanAmountMismatch: {
+      sequestreId: string;
+      expectedAmountCents: number;
+      actualAmountCents: number;
+    } | null = null;
+
+    // Real Dedicated Virtual IBAN wires arrive with a new `LW_MIN_*` transaction ID and
+    // arbitrary client bank memos (no `TANGO|SEQ:` tag). Correlate via `escrowWalletId`.
+    if (
+      !matchedPayment &&
+      event.eventType === "payment.succeeded" &&
+      event.rail === "SEPA_CREDIT_TRANSFER" &&
+      event.providerAccountId
+    ) {
+      const seqByWallet = (
+        await this.db
+          .select()
+          .from(sequestres)
+          .where(eq(sequestres.escrowWalletId, event.providerAccountId))
+          .limit(1)
+      )[0];
+      if (seqByWallet) {
+        const pendingVibanPayments = (
+          await this.db
+            .select()
+            .from(payments)
+            .where(
+              and(
+                eq(payments.sequestreId, seqByWallet.id),
+                eq(payments.rail, "SEPA_CREDIT_TRANSFER"),
+                eq(payments.status, "PENDING")
+              )
+            )
+            .orderBy(desc(payments.createdAt))
+        ).filter((p) => p.providerReference.startsWith("LW_VIBAN_"));
+
+        const exactMatch = pendingVibanPayments.find(
+          (p) => p.amountCents === event.amountCents
+        );
+        if (exactMatch) {
+          matchedPayment = exactMatch;
+          vibanReboundFromRef = exactMatch.providerReference;
+        } else if (pendingVibanPayments[0]) {
+          vibanAmountMismatch = {
+            sequestreId: seqByWallet.id,
+            expectedAmountCents: pendingVibanPayments[0].amountCents,
+            actualAmountCents: event.amountCents,
+          };
+        }
+      }
+    }
+    const matchedInstruction = event.instructionId
+      ? (
+          await this.db
+            .select()
+            .from(pspInstructions)
+            .where(eq(pspInstructions.id, event.instructionId))
+            .limit(1)
+        )[0]
+      : (
+          await this.db
+            .select()
+            .from(pspInstructions)
+            .where(eq(pspInstructions.providerReference, event.providerReference))
+            .limit(1)
+        )[0];
+    const matchedKyc = event.providerAccountId
+      ? (
+          await this.db
+            .select()
+            .from(kycVerifications)
+            .where(
+              eq(kycVerifications.providerAccountId, event.providerAccountId)
+            )
+            .limit(1)
+        )[0]
+      : undefined;
+
+    const kycSnap =
+      matchedKyc && event.eventType === "kyc.capabilities_updated"
+        ? await this.runtime.lemonwayKycProvider.retrieveAccountCapabilities({
+            providerAccountId: matchedKyc.providerAccountId,
+          })
+        : null;
+
+    await this.db.transaction(async (tx) => {
+      let resolvedSequestreId =
+        matchedPayment?.sequestreId ??
+        vibanAmountMismatch?.sequestreId ??
+        matchedInstruction?.sequestreId ??
+        event.sequestreId ??
+        "lemonway-kyc";
+
+      if (vibanAmountMismatch) {
+        const varianceCents =
+          vibanAmountMismatch.actualAmountCents -
+          vibanAmountMismatch.expectedAmountCents;
+        await tx.insert(reconciliationExceptions).values({
+          id: `rex_${crypto.randomUUID()}`,
+          sequestreId: vibanAmountMismatch.sequestreId,
+          exceptionCode: "SEPA_AMOUNT_MISMATCH",
+          matchingKey: `viban_mismatch:${event.providerReference}`,
+          providerReference: event.providerReference,
+          expectedAmountCents: vibanAmountMismatch.expectedAmountCents,
+          actualAmountCents: vibanAmountMismatch.actualAmountCents,
+          varianceCents,
+          severity: "HIGH",
+          status: "OPEN",
+          ownerRole: "FINANCE_OPERATOR",
+          summary: `Incoming SEPA Virtual IBAN wire (${event.providerReference}) amount (${vibanAmountMismatch.actualAmountCents}c) differs from expected intent (${vibanAmountMismatch.expectedAmountCents}c)`,
+        });
+        await tx
+          .update(sequestres)
+          .set({
+            reconciliationHold: true,
+            reconciliationHoldReason: `SEPA Virtual IBAN amount mismatch (${event.providerReference})`,
+            updatedAt: new Date(),
+          })
+          .where(eq(sequestres.id, vibanAmountMismatch.sequestreId));
+      }
+
+      if (matchedPayment) {
+        if (event.eventType === "payment.succeeded" && matchedPayment.status !== "SUCCEEDED") {
+          await tx
+            .update(payments)
+            .set({
+              providerReference: vibanReboundFromRef
+                ? event.providerReference
+                : matchedPayment.providerReference,
+              status: "SUCCEEDED",
+              settledAt: new Date(event.occurredAtIso),
+              failureReason: null,
+              updatedAt: new Date(),
+            })
+            .where(eq(payments.id, matchedPayment.id));
+
+          if (vibanReboundFromRef && matchedPayment.intentId) {
+            await tx
+              .update(providerAttempts)
+              .set({
+                providerReference: event.providerReference,
+                dispatchStatus: "SUCCEEDED",
+                updatedAt: new Date(),
+              })
+              .where(
+                and(
+                  eq(providerAttempts.intentId, matchedPayment.intentId),
+                  eq(providerAttempts.providerReference, vibanReboundFromRef)
+                )
+              );
+          }
+
+          let principalCents = matchedPayment.amountCents;
+          let clientFeeTtcCents = 0;
+
+          if (matchedPayment.intentId) {
+            const intentRow = (
+              await tx
+                .select()
+                .from(paymentIntents)
+                .where(eq(paymentIntents.id, matchedPayment.intentId))
+                .limit(1)
+            )[0];
+            if (intentRow) {
+              principalCents = intentRow.amountCents;
+              await tx
+                .update(paymentIntents)
+                .set({ status: "SUCCEEDED", updatedAt: new Date() })
+                .where(eq(paymentIntents.id, intentRow.id));
+
+              if (intentRow.feeQuoteId) {
+                const quoteRow = (
+                  await tx
+                    .select()
+                    .from(feeQuotes)
+                    .where(eq(feeQuotes.id, intentRow.feeQuoteId))
+                    .limit(1)
+                )[0];
+                if (quoteRow?.feeCollectionEnabled) {
+                  clientFeeTtcCents = quoteRow.clientShareTtcCents;
+                }
+              }
+            }
+
+            const reservations = await tx
+              .select()
+              .from(fundingReservations)
+              .where(eq(fundingReservations.intentId, matchedPayment.intentId));
+
+            for (const res of reservations) {
+              if (res.status !== "RESERVED") continue;
+              await tx
+                .update(fundingReservations)
+                .set({ status: "CONFIRMED" })
+                .where(eq(fundingReservations.id, res.id));
+
+              await tx.insert(milestoneFundingAllocations).values({
+                id: `mfa_${crypto.randomUUID()}`,
+                sequestreId: matchedPayment.sequestreId,
+                milestoneId: res.milestoneId,
+                paymentId: matchedPayment.id,
+                allocatedCents: res.reservedCents,
+              });
+
+              const msRow = (
+                await tx
+                  .select()
+                  .from(milestones)
+                  .where(eq(milestones.id, res.milestoneId))
+                  .limit(1)
+              )[0]!;
+              const newFunded = msRow.fundedCents + res.reservedCents;
+              const nextStatus =
+                newFunded >= msRow.amountCents &&
+                (msRow.status === "PENDING_FUNDING" ||
+                  msRow.status === "PARTIALLY_FUNDED")
+                  ? "FUNDED"
+                  : newFunded > 0 && msRow.status === "PENDING_FUNDING"
+                    ? "PARTIALLY_FUNDED"
+                    : msRow.status;
+
+              await tx
+                .update(milestones)
+                .set({
+                  fundedCents: newFunded,
+                  status: nextStatus,
+                  updatedAt: new Date(),
+                })
+                .where(eq(milestones.id, msRow.id));
+            }
+          }
+
+          const lines = buildProductionFundingJournalLines({
+            securedPrincipalCents: principalCents,
+            clientFeeTtcCents,
+            feeCollectionApproved: true,
+          });
+          const ledgerTxId = `ltx_${crypto.randomUUID()}`;
+          await tx.insert(ledgerTransactions).values({
+            id: ledgerTxId,
+            sequestreId: matchedPayment.sequestreId,
+            milestoneId: matchedPayment.milestoneId,
+            transactionType: "FUNDING_CONFIRMED",
+            originType: "lemonway_v2_event",
+            originId: event.eventId,
+            description: `Cantonnement Lemonway confirmé (${event.providerReference} — Principal ${(
+              principalCents / 100
+            ).toFixed(2)} €${
+              clientFeeTtcCents > 0
+                ? ` + Commission client différée ${(clientFeeTtcCents / 100).toFixed(2)} € TTC`
+                : ""
+            })`,
+            currency: "EUR",
+            chartVersion: "CHART_V2_PRODUCTION_DRAFT",
+            isLiveRecord: false,
+            metadataJson: {
+              providerEventId: event.eventId,
+              providerReference: event.providerReference,
+              paymentId: matchedPayment.id,
+            },
+          });
+
+          for (const line of lines) {
+            await tx.insert(ledgerEntries).values({
+              id: `le_${crypto.randomUUID()}`,
+              transactionId: ledgerTxId,
+              sequestreId: matchedPayment.sequestreId,
+              milestoneId: matchedPayment.milestoneId,
+              accountCode: line.accountCode as LedgerAccountCode,
+              direction: line.direction,
+              amountCents: line.amountCents,
+              currency: "EUR",
+            });
+          }
+
+          const seqRow = (
+            await tx
+              .select()
+              .from(sequestres)
+              .where(eq(sequestres.id, matchedPayment.sequestreId))
+              .limit(1)
+          )[0]!;
+          await tx
+            .update(sequestres)
+            .set({
+              status: "ACTIVE",
+              firstFundedAt: seqRow.firstFundedAt ?? new Date(),
+              updatedAt: new Date(),
+            })
+            .where(eq(sequestres.id, seqRow.id));
+
+          await tx.insert(auditLogs).values({
+            id: `aud_${crypto.randomUUID()}`,
+            sequestreId: seqRow.id,
+            actorRole: "PSP_WEBHOOK",
+            actorLabel: "Lemonway Sandbox (Verify-by-Fetch)",
+            action: "lemonway.payment_succeeded",
+            summaryFr: `Fonds cantonnés confirmés sur Lemonway (${(
+              (principalCents + clientFeeTtcCents) /
+              100
+            ).toFixed(2)} € réglés, dont ${(principalCents / 100).toFixed(
+              2
+            )} € de principal sécurisé).`,
+            summaryEn: `Safeguarded funds confirmed on Lemonway (€${(
+              (principalCents + clientFeeTtcCents) /
+              100
+            ).toFixed(2)} settled, including €${(principalCents / 100).toFixed(
+              2
+            )} secured principal).`,
+            metadataJson: {
+              eventId: event.eventId,
+              providerReference: event.providerReference,
+              principalCents,
+              clientFeeTtcCents,
+            },
+          });
+        } else if (event.eventType === "payment.failed") {
+          await tx
+            .update(payments)
+            .set({
+              status: "FAILED",
+              failureReason:
+                event.failureReason ?? "Paiement refusé sur Lemonway WebKit 3DS",
+              updatedAt: new Date(),
+            })
+            .where(eq(payments.id, matchedPayment.id));
+
+          if (matchedPayment.intentId) {
+            await tx
+              .update(paymentIntents)
+              .set({ status: "FAILED", updatedAt: new Date() })
+              .where(eq(paymentIntents.id, matchedPayment.intentId));
+            await tx
+              .update(fundingReservations)
+              .set({ status: "RELEASED_RESERVATION" })
+              .where(eq(fundingReservations.intentId, matchedPayment.intentId));
+          }
+
+          await tx.insert(auditLogs).values({
+            id: `aud_${crypto.randomUUID()}`,
+            sequestreId: matchedPayment.sequestreId,
+            actorRole: "PSP_WEBHOOK",
+            actorLabel: "Lemonway Sandbox (Verify-by-Fetch)",
+            action: "lemonway.payment_failed",
+            summaryFr: `Paiement Lemonway refusé ou annulé (${
+              event.failureReason ?? "3DS"
+            }). Aucune écriture comptable enregistrée.`,
+            summaryEn: `Lemonway payment declined or cancelled (${
+              event.failureReason ?? "3DS"
+            }). No ledger posting.`,
+            metadataJson: {
+              eventId: event.eventId,
+              providerReference: event.providerReference,
+            },
+          });
+        } else if (
+          event.eventType === "payment.chargeback" ||
+          event.eventType === "payment.sepa_return"
+        ) {
+          await tx.insert(reconciliationExceptions).values({
+            id: `rex_${crypto.randomUUID()}`,
+            sequestreId: matchedPayment.sequestreId,
+            exceptionCode: "UNEXPECTED_CHARGEBACK_OR_RETURN",
+            matchingKey: `${event.eventType}:${event.providerReference}`,
+            providerReference: event.providerReference,
+            expectedAmountCents: matchedPayment.amountCents,
+            actualAmountCents: 0,
+            varianceCents: -event.amountCents,
+            severity: "CRITICAL",
+            status: "OPEN",
+            ownerRole: "FINANCE_OPERATOR",
+            summary: `Lemonway emitted ${event.eventType} (${event.amountCents} cents) on settled payment ${event.providerReference}`,
+          });
+
+          await tx
+            .update(sequestres)
+            .set({
+              reconciliationHold: true,
+              reconciliationHoldReason: `Active ${event.eventType} exception (${event.providerReference})`,
+              updatedAt: new Date(),
+            })
+            .where(eq(sequestres.id, matchedPayment.sequestreId));
+
+          if (event.amountCents > 0) {
+            const cbLines = [
+              {
+                accountCode: "DISPUTE_CHARGEBACK_RETURN_SUSPENSE" as const,
+                direction: "DEBIT" as const,
+                amountCents: event.amountCents,
+              },
+              {
+                accountCode: "PSP_SETTLEMENT_CLEARING" as const,
+                direction: "CREDIT" as const,
+                amountCents: event.amountCents,
+              },
+            ];
+            validateProductionBalancedJournalLines(cbLines);
+            const ledgerTxId = `ltx_${crypto.randomUUID()}`;
+            await tx.insert(ledgerTransactions).values({
+              id: ledgerTxId,
+              sequestreId: matchedPayment.sequestreId,
+              milestoneId: matchedPayment.milestoneId,
+              transactionType: "COMPENSATING_CORRECTION",
+              originType: "lemonway_v2_event",
+              originId: event.eventId,
+              description: `Contestation bancaire / ${event.eventType} Lemonway (${event.providerReference})`,
+              currency: "EUR",
+              chartVersion: "CHART_V2_PRODUCTION_DRAFT",
+              isLiveRecord: lwEnv === "live",
+              metadataJson: {
+                providerEventId: event.eventId,
+                providerReference: event.providerReference,
+                paymentId: matchedPayment.id,
+              },
+            });
+            for (const line of cbLines) {
+              await tx.insert(ledgerEntries).values({
+                id: `le_${crypto.randomUUID()}`,
+                transactionId: ledgerTxId,
+                sequestreId: matchedPayment.sequestreId,
+                milestoneId: matchedPayment.milestoneId,
+                accountCode: line.accountCode as LedgerAccountCode,
+                direction: line.direction,
+                amountCents: line.amountCents,
+                currency: "EUR",
+              });
+            }
+          }
+
+          await tx.insert(auditLogs).values({
+            id: `aud_${crypto.randomUUID()}`,
+            sequestreId: matchedPayment.sequestreId,
+            actorRole: "PSP_WEBHOOK",
+            actorLabel: "Lemonway (Verify-by-Fetch)",
+            action:
+              event.eventType === "payment.chargeback"
+                ? "lemonway.chargeback_opened"
+                : "lemonway.sepa_recall_opened",
+            summaryFr: `Alerte critique : ${
+              event.eventType === "payment.chargeback"
+                ? "chargeback carte"
+                : "rappel SEPA"
+            } reçu sur ${event.providerReference} (${(
+              event.amountCents / 100
+            ).toFixed(2)} €). Libérations gelées en attente de réconciliation.`,
+            summaryEn: `Critical alert: ${
+              event.eventType === "payment.chargeback"
+                ? "card chargeback"
+                : "SEPA recall"
+            } received on ${event.providerReference} (€${(
+              event.amountCents / 100
+            ).toFixed(2)}). Payouts frozen under reconciliation hold.`,
+            metadataJson: {
+              eventId: event.eventId,
+              providerReference: event.providerReference,
+              amountCents: event.amountCents,
+            },
+          });
+        }
+      }
+
+      if (matchedInstruction) {
+        resolvedSequestreId = matchedInstruction.sequestreId;
+        const seqRow = (
+          await tx
+            .select()
+            .from(sequestres)
+            .where(eq(sequestres.id, matchedInstruction.sequestreId))
+            .limit(1)
+        )[0]!;
+        const ms = (
+          await tx
+            .select()
+            .from(milestones)
+            .where(eq(milestones.id, matchedInstruction.milestoneId))
+            .limit(1)
+        )[0]!;
+
+        if (event.eventType === "release.succeeded") {
+          await tx
+            .update(pspInstructions)
+            .set({ status: "SUCCEEDED", updatedAt: new Date() })
+            .where(eq(pspInstructions.id, matchedInstruction.id));
+
+          const releasedPrincipal = matchedInstruction.amountCents;
+          const newReleased = ms.releasedCents + releasedPrincipal;
+          const allSettled =
+            newReleased + ms.refundedCents >= ms.fundedCents &&
+            ms.fundedCents > 0;
+
+          await tx
+            .update(milestones)
+            .set({
+              releasedCents: newReleased,
+              status: allSettled ? "RELEASED" : ms.status,
+              releasedAt: allSettled ? new Date() : ms.releasedAt,
+              updatedAt: new Date(),
+            })
+            .where(eq(milestones.id, ms.id));
+
+          const pricing = calculateAllocatedTranchePricing({
+            allocations: [
+              {
+                milestoneId: ms.id,
+                label: ms.label,
+                allocatedCents: releasedPrincipal,
+                milestoneTotalCents: ms.amountCents,
+              },
+            ],
+            feeBearer: seqRow.feeBearer,
+          });
+
+          const lines = buildProductionReleaseJournalLines({
+            releasedPrincipalCents: releasedPrincipal,
+            clientFeeHtCents: pricing.clientFeeHtCents,
+            clientVatCents: pricing.clientVatCents,
+            freelancerFeeHtCents: pricing.freelancerFeeHtCents,
+            freelancerVatCents: pricing.freelancerVatCents,
+            feeCollectionApproved: true,
+          });
+
+          const ledgerTxId = `ltx_${crypto.randomUUID()}`;
+          await tx.insert(ledgerTransactions).values({
+            id: ledgerTxId,
+            sequestreId: seqRow.id,
+            milestoneId: ms.id,
+            transactionType: "MILESTONE_RELEASE_CONFIRMED",
+            originType: "lemonway_v2_event",
+            originId: event.eventId,
+            description: `Libération Lemonway P2P + Money-Out confirmée — ${ms.label} (${event.providerReference})`,
+            currency: "EUR",
+            chartVersion: "CHART_V2_PRODUCTION_DRAFT",
+            isLiveRecord: false,
+            metadataJson: {
+              providerEventId: event.eventId,
+              providerReference: event.providerReference,
+              milestoneId: ms.id,
+            },
+          });
+
+          for (const line of lines) {
+            await tx.insert(ledgerEntries).values({
+              id: `le_${crypto.randomUUID()}`,
+              transactionId: ledgerTxId,
+              sequestreId: seqRow.id,
+              milestoneId: ms.id,
+              accountCode: line.accountCode as LedgerAccountCode,
+              direction: line.direction,
+              amountCents: line.amountCents,
+              currency: "EUR",
+            });
+          }
+
+          const allMs = await tx
+            .select()
+            .from(milestones)
+            .where(eq(milestones.sequestreId, seqRow.id));
+          const openDisp = (
+            await tx
+              .select()
+              .from(disputes)
+              .where(eq(disputes.sequestreId, seqRow.id))
+          ).some((d) => isDisputeOpenStatus(d.status));
+          const nextSeqStatus = evaluateSequestreLifecycleFromMilestones({
+            currentStatus: seqRow.status,
+            hasOpenDispute: openDisp,
+            milestones: allMs,
+          });
+          if (nextSeqStatus !== seqRow.status) {
+            await tx
+              .update(sequestres)
+              .set({
+                status: nextSeqStatus,
+                completedAt:
+                  nextSeqStatus === "COMPLETED" ? new Date() : seqRow.completedAt,
+                updatedAt: new Date(),
+              })
+              .where(eq(sequestres.id, seqRow.id));
+          }
+
+          const netPayout =
+            releasedPrincipal -
+            (pricing.freelancerFeeHtCents + pricing.freelancerVatCents);
+          await tx.insert(auditLogs).values({
+            id: `aud_${crypto.randomUUID()}`,
+            sequestreId: seqRow.id,
+            actorRole: "PSP_WEBHOOK",
+            actorLabel: "Lemonway Sandbox (P2P + Money-Out)",
+            action: "lemonway.release_succeeded",
+            summaryFr: `Jalon « ${ms.label} » libéré via Lemonway : ${(
+              netPayout / 100
+            ).toFixed(2)} € virés au prestataire et ${(
+              pricing.feeTtcCents / 100
+            ).toFixed(2)} € TTC (${(pricing.feeHtCents / 100).toFixed(
+              2
+            )} € HT + ${(pricing.vatCents / 100).toFixed(
+              2
+            )} € TVA) transférés vers le portefeuille SC.`,
+            summaryEn: `Milestone "${ms.label}" released via Lemonway: €${(
+              netPayout / 100
+            ).toFixed(2)} paid out to freelancer and €${(
+              pricing.feeTtcCents / 100
+            ).toFixed(2)} incl. VAT transferred to SC commission wallet.`,
+            metadataJson: {
+              eventId: event.eventId,
+              providerReference: event.providerReference,
+              releasedPrincipalCents: releasedPrincipal,
+              netPayoutCents: netPayout,
+              feeHtCents: pricing.feeHtCents,
+              vatCents: pricing.vatCents,
+            },
+          });
+        } else if (event.eventType === "refund.succeeded") {
+          await tx
+            .update(pspInstructions)
+            .set({ status: "SUCCEEDED", updatedAt: new Date() })
+            .where(eq(pspInstructions.id, matchedInstruction.id));
+
+          const pspFeeCents = Number(
+            matchedInstruction.nonRefundablePspFeeCents ?? 0
+          );
+          const grossRetiredCents =
+            matchedInstruction.amountCents + pspFeeCents;
+          const refundedPrincipal = Math.min(
+            ms.fundedCents - ms.releasedCents - ms.refundedCents,
+            grossRetiredCents
+          );
+          const refundedClientFeeTtc = Math.max(
+            0,
+            grossRetiredCents - refundedPrincipal
+          );
+
+          if (matchedInstruction.sourcePaymentId) {
+            const srcPay = (
+              await tx
+                .select()
+                .from(payments)
+                .where(eq(payments.id, matchedInstruction.sourcePaymentId))
+                .limit(1)
+            )[0];
+            if (srcPay) {
+              await tx
+                .update(payments)
+                .set({
+                  refundedCents: srcPay.refundedCents + grossRetiredCents,
+                  updatedAt: new Date(),
+                })
+                .where(eq(payments.id, srcPay.id));
+            }
+          }
+
+          const newRefunded = ms.refundedCents + refundedPrincipal;
+          const fullyRefunded =
+            newRefunded >= ms.fundedCents && ms.releasedCents === 0;
+
+          await tx
+            .update(milestones)
+            .set({
+              refundedCents: newRefunded,
+              status: fullyRefunded ? "REFUNDED" : "PARTIALLY_REFUNDED",
+              refundedAt: new Date(),
+              updatedAt: new Date(),
+            })
+            .where(eq(milestones.id, ms.id));
+
+          const lines = buildProductionRefundJournalLines({
+            refundedPrincipalCents: refundedPrincipal,
+            refundedClientFeeTtcCents: refundedClientFeeTtc,
+            nonRefundablePspFeeCents: pspFeeCents,
+            feeCollectionApproved: true,
+          });
+
+          const ledgerTxId = `ltx_${crypto.randomUUID()}`;
+          await tx.insert(ledgerTransactions).values({
+            id: ledgerTxId,
+            sequestreId: seqRow.id,
+            milestoneId: ms.id,
+            transactionType: "REFUND_CONFIRMED",
+            originType: "lemonway_v2_event",
+            originId: event.eventId,
+            description: `Remboursement Lemonway confirmé — ${ms.label} (${event.providerReference})`,
+            currency: "EUR",
+            chartVersion: "CHART_V2_PRODUCTION_DRAFT",
+            isLiveRecord: false,
+            metadataJson: {
+              providerEventId: event.eventId,
+              providerReference: event.providerReference,
+              milestoneId: ms.id,
+            },
+          });
+
+          for (const line of lines) {
+            await tx.insert(ledgerEntries).values({
+              id: `le_${crypto.randomUUID()}`,
+              transactionId: ledgerTxId,
+              sequestreId: seqRow.id,
+              milestoneId: ms.id,
+              accountCode: line.accountCode as LedgerAccountCode,
+              direction: line.direction,
+              amountCents: line.amountCents,
+              currency: "EUR",
+            });
+          }
+
+          const allMs = await tx
+            .select()
+            .from(milestones)
+            .where(eq(milestones.sequestreId, seqRow.id));
+          const openDisp = (
+            await tx
+              .select()
+              .from(disputes)
+              .where(eq(disputes.sequestreId, seqRow.id))
+          ).some((d) => isDisputeOpenStatus(d.status));
+          const nextSeqStatus = evaluateSequestreLifecycleFromMilestones({
+            currentStatus: seqRow.status,
+            hasOpenDispute: openDisp,
+            milestones: allMs,
+          });
+          if (nextSeqStatus !== seqRow.status) {
+            await tx
+              .update(sequestres)
+              .set({
+                status: nextSeqStatus,
+                updatedAt: new Date(),
+              })
+              .where(eq(sequestres.id, seqRow.id));
+          }
+        }
+      }
+
+      if (matchedKyc && kycSnap && event.eventType === "kyc.capabilities_updated") {
+        const snap = kycSnap;
+        const basicStatus = this.mapExtendedKycToBasicStatus(snap.status);
+        await tx
+          .update(kycVerifications)
+          .set({
+            status: snap.status,
+            requirementsJson: snap.requirements,
+            reasonCodesJson: snap.reasonCodes,
+            canAcceptFunding: snap.canAcceptClientFunding,
+            canReceivePayout: snap.canReceiveFreelancerPayout,
+            verifiedAt:
+              snap.status === "VERIFIED" ? new Date() : matchedKyc.verifiedAt,
+            lastCheckedAt: new Date(),
+          })
+          .where(eq(kycVerifications.id, matchedKyc.id));
+
+        await tx
+          .update(users)
+          .set({
+            kycStatus: basicStatus,
+            pspAccountId: matchedKyc.providerAccountId,
+            pspPayoutIbanId:
+              snap.activeIbanId !== null ? String(snap.activeIbanId) : null,
+            pspPayoutIbanMasked: snap.maskedIban,
+            pspPayoutIbanStatus: snap.ibanStatus,
+            updatedAt: new Date(),
+          })
+          .where(eq(users.id, matchedKyc.userId));
+      }
+
+      const inboxId = existingInbox[0]?.id ?? `whi_${crypto.randomUUID()}`;
+      if (existingInbox[0]) {
+        await tx
+          .update(webhookInbox)
+          .set({
+            processingStatus: "PROCESSED",
+            attempts: existingInbox[0].attempts + 1,
+            processedAt: new Date(),
+          })
+          .where(eq(webhookInbox.id, inboxId));
+      } else {
+        await tx.insert(webhookInbox).values({
+          id: inboxId,
+          eventId: event.eventId,
+          eventType: event.eventType,
+          providerReference: event.providerReference,
+          sequestreId: resolvedSequestreId,
+          payloadHash: computePayloadSha256(params.rawBody),
+          signatureStatus: "VALID",
+          processingStatus: "PROCESSED",
+          environmentMode: "sandbox",
+          providerOccurredAt: new Date(event.occurredAtIso),
+          settlementValueDate: event.settlementValueDateIso ?? null,
+          attempts: 1,
+          rawBody: params.rawBody,
+          signatureHeader:
+            params.signatureHeader || `token:${verified.authMethod}`,
+          processedAt: new Date(),
+        });
+      }
+    });
+
+    return {
+      alreadyProcessed: false,
+      eventId: event.eventId,
+      eventType: event.eventType,
+    };
+  }
+
+  /**
+   * Independent wallet-vs-ledger conservation check for a Lemonway-funded séquestre:
+   * verifies that Lemonway's segregated escrow wallet balance matches the net
+   * `SEQUESTRE_PRINCIPAL_OBLIGATION + DEFERRED_CLIENT_FEE_LIABILITY` in `CHART_V2`.
+   */
+  async auditLemonwayEscrowWalletInvariant(sequestreId: string): Promise<{
+    sequestreId: string;
+    escrowWalletId: string;
+    walletBalanceCents: number;
+    ledgerPrincipalObligationCents: number;
+    ledgerDeferredClientFeeCents: number;
+    ledgerHeldTotalCents: number;
+    varianceCents: number;
+    balanced: boolean;
+  }> {
+    const seq = (
+      await this.db
+        .select()
+        .from(sequestres)
+        .where(eq(sequestres.id, sequestreId))
+        .limit(1)
+    )[0];
+    if (!seq) {
+      throw new ValidationError(`Séquestre introuvable : ${sequestreId}`);
+    }
+    const escrowWalletId =
+      seq.escrowWalletId ?? deriveLemonwayEscrowWalletId(seq.id);
+    const lwAccount = await this.runtime.lemonwayClient.getAccount(escrowWalletId);
+    const walletBalanceCents = lwAccount?.balance ?? 0;
+
+    const entries = await this.db
+      .select()
+      .from(ledgerEntries)
+      .where(eq(ledgerEntries.sequestreId, seq.id));
+
+    const netCreditBalance = (code: string) =>
+      entries
+        .filter((e) => (e.accountCode as string) === code)
+        .reduce(
+          (acc, e) =>
+            acc + (e.direction === "CREDIT" ? e.amountCents : -e.amountCents),
+          0
+        );
+
+    const ledgerPrincipalObligationCents =
+      netCreditBalance("SEQUESTRE_PRINCIPAL_LIABILITY") +
+      netCreditBalance("SEQUESTRE_PRINCIPAL_OBLIGATION");
+    const ledgerDeferredClientFeeCents = netCreditBalance(
+      "DEFERRED_CLIENT_FEE_LIABILITY"
+    );
+    const ledgerHeldTotalCents =
+      ledgerPrincipalObligationCents + ledgerDeferredClientFeeCents;
+    const varianceCents = walletBalanceCents - ledgerHeldTotalCents;
+
+    return {
+      sequestreId: seq.id,
+      escrowWalletId,
+      walletBalanceCents,
+      ledgerPrincipalObligationCents,
+      ledgerDeferredClientFeeCents,
+      ledgerHeldTotalCents,
+      varianceCents,
+      balanced: varianceCents === 0,
     };
   }
 }

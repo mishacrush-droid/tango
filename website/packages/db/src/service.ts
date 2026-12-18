@@ -4,6 +4,7 @@ import { getConfig } from "@tango/config";
 import {
   ACCEPTANCE_TEXT_VERSION,
   allocateFundingTrancheToMilestones,
+  assertMilestoneCoversFreelancerFee,
   assertValidDisputeTransition,
   assertValidMilestoneTransition,
   assertValidPaymentTransition,
@@ -563,7 +564,7 @@ export class TangoApplicationService {
       email: "sophie.delacroix@kinetix-health.fr",
       cleanCompletedCount: 1,
       injectedTrustedTier: false,
-      notes: "Relation prouvée (tarif réduit 2,9 %).",
+      notes: "Relation prouvée (historique de missions — tarif fixe 4,9 % HT).",
     });
 
     // 1. Flagship €12,000 30/40/30 awaiting client acceptance & acompte
@@ -1095,8 +1096,18 @@ export class TangoApplicationService {
       injectedTrustedOverride: client.injectedTrustedTier,
     });
 
+    for (const m of input.milestones) {
+      assertMilestoneCoversFreelancerFee(
+        m.amountCents,
+        input.feeBearer,
+        undefined,
+        m.label.trim() || undefined
+      );
+    }
+
     const pricing = calculateProvisionalPricing({
       totalAgreementCents: input.totalAmountCents,
+      milestoneAmountsCents: input.milestones.map((m) => m.amountCents),
       relationshipTier,
       feeBearer: input.feeBearer,
       initialFundingBps: depositBps,
@@ -1339,8 +1350,18 @@ export class TangoApplicationService {
     validateAgreementSnapshot(newSnapshot);
     const contentHash = computeAgreementCanonicalHash(newSnapshot);
 
+    for (const m of newSnapshot.milestones) {
+      assertMilestoneCoversFreelancerFee(
+        m.amountCents,
+        newSnapshot.feeBearer,
+        undefined,
+        m.label
+      );
+    }
+
     const pricing = calculateProvisionalPricing({
       totalAgreementCents: newSnapshot.totalAmountCents,
+      milestoneAmountsCents: newSnapshot.milestones.map((m) => m.amountCents),
       relationshipTier: seq.relationshipTier,
       feeBearer: newSnapshot.feeBearer,
       initialFundingBps: depositBps,
@@ -4196,6 +4217,7 @@ export class TangoApplicationService {
     });
     const pricing = calculateProvisionalPricing({
       totalAgreementCents: seq.totalAmountCents,
+      milestoneAmountsCents: msList.map((m) => m.amountCents),
       relationshipTier: seq.relationshipTier,
       feeBearer: seq.feeBearer,
       initialFundingBps: seq.depositBps,

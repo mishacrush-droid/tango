@@ -54,11 +54,35 @@ type SectionTab =
 const ACCOUNT_HUMAN_LABEL_FR: Record<string, string> = {
   PSP_SAFEGUARDED_FUNDS_CONTROL: "Fonds cantonnés PSP (Contrôle miroir)",
   SEQUESTRE_PRINCIPAL_OBLIGATION: "Obligation sur principal en séquestre",
+  PSP_SAFEGUARDED_PRINCIPAL_HOLD: "Fonds principaux cantonnés chez Lemonway (PSP agréé)",
+  SEQUESTRE_PRINCIPAL_LIABILITY: "Engagement sur principal en séquestre",
+  DEFERRED_CLIENT_FEE_LIABILITY: "Commission client cantonnée (non acquise avant libération)",
+  PSP_PAYOUT_IN_TRANSIT: "Virement de libération en transit",
+  PSP_REFUND_IN_TRANSIT: "Remboursement client en transit",
+  TANGO_FEE_RECEIVABLE: "Créance commission Tango (Wallet SC)",
+  TANGO_FEE_REVENUE_HT: "Commission Tango Séquestre acquise (4,9 % HT)",
+  FR_VAT_COLLECTED_PAYABLE: "TVA collectée sur commission (20 %)",
+  PSP_PROCESSING_FEE_EXPENSE: "Frais de traitement PSP observés",
+  PSP_SETTLEMENT_CLEARING: "Compte de liaison règlement PSP",
+  DISPUTE_CHARGEBACK_RETURN_SUSPENSE: "Compte d'attente impayés / rejets",
+  RECONCILIATION_VARIANCE_SUSPENSE: "Compte d'attente écarts de rapprochement",
 };
 
 const ACCOUNT_HUMAN_LABEL_EN: Record<string, string> = {
   PSP_SAFEGUARDED_FUNDS_CONTROL: "PSP Safeguarded Funds (Mirror Control)",
   SEQUESTRE_PRINCIPAL_OBLIGATION: "Séquestre Principal Obligation",
+  PSP_SAFEGUARDED_PRINCIPAL_HOLD: "Lemonway PSP Safeguarded Principal Hold",
+  SEQUESTRE_PRINCIPAL_LIABILITY: "Séquestre Principal Liability",
+  DEFERRED_CLIENT_FEE_LIABILITY: "Deferred Client Fee (Unearned Until Release)",
+  PSP_PAYOUT_IN_TRANSIT: "PSP Payout in Transit",
+  PSP_REFUND_IN_TRANSIT: "PSP Refund in Transit",
+  TANGO_FEE_RECEIVABLE: "Tango Fee Receivable (SC Wallet)",
+  TANGO_FEE_REVENUE_HT: "Tango Earned Fee Revenue (4.9% Excl. VAT)",
+  FR_VAT_COLLECTED_PAYABLE: "French VAT Collected Payable (20%)",
+  PSP_PROCESSING_FEE_EXPENSE: "Observed PSP Processing Fee Expense",
+  PSP_SETTLEMENT_CLEARING: "PSP Settlement Clearing",
+  DISPUTE_CHARGEBACK_RETURN_SUSPENSE: "Chargeback & Return Suspense",
+  RECONCILIATION_VARIANCE_SUSPENSE: "Reconciliation Variance Suspense",
 };
 
 export function SequestreDetailClient({
@@ -595,12 +619,12 @@ export function SequestreDetailClient({
         </Link>
         <span className="tabular-nums">
           ID : {seq.id} ·{" "}
-          {isFr ? `Palier ${seq.relationshipTier}` : `Tier ${seq.relationshipTier}`}
+          {isFr ? "Tarif fixe 4,9 % HT / jalon" : "Flat 4.9% HT / milestone"}
         </span>
       </div>
 
       {/* Header, Lifecycle Stepper & Tactile Client Link Bar */}
-      <div className="bg-white border border-[#1F2440]/20 p-6 rounded-sm space-y-5 shadow-sm">
+      <div className="tango-bento-card p-6 sm:p-7 space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-2 max-w-3xl">
             <div className="flex flex-wrap items-center gap-2">
@@ -672,7 +696,7 @@ export function SequestreDetailClient({
               data-testid="send-client-link-btn"
               disabled={busy}
               onClick={handleSendToClient}
-              className="tango-btn-press inline-flex items-center gap-2 px-4 py-2.5 bg-[#E85D3D] hover:bg-[#d14c2d] disabled:opacity-50 text-[#FAF6F0] text-xs font-mono uppercase tracking-wider rounded-sm"
+              className="tango-btn-coral inline-flex items-center gap-2 px-5 py-2.5 disabled:opacity-50 text-xs font-mono uppercase tracking-wider rounded-full"
             >
               <Send className="w-3.5 h-3.5" aria-hidden="true" />
               <span>
@@ -696,7 +720,7 @@ export function SequestreDetailClient({
                 data-testid="toggle-reversion-btn"
                 disabled={busy}
                 onClick={() => setShowReversionForm(!showReversionForm)}
-                className="tango-btn-press px-3.5 py-2.5 text-xs font-mono border border-[#1F2440]/30 hover:border-[#1F2440] hover:bg-[#FAF6F0] rounded-sm"
+                className="tango-btn-press px-4 py-2.5 text-xs font-mono border border-[#141833]/25 hover:border-[#141833] hover:bg-[#FFF6ED] rounded-full"
               >
                 {isFr
                   ? `Modifier le périmètre (v${seq.currentVersion + 1})`
@@ -723,7 +747,7 @@ export function SequestreDetailClient({
         {generatedClientLink && (
           <div
             data-testid="client-guest-link-box"
-            className="p-4 bg-[#1F2440] text-[#FAF6F0] rounded-sm border border-[#6B7290]/40 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+            className="tango-aurora-card p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
           >
             <div className="space-y-1 min-w-0">
               <div className="flex flex-wrap items-center gap-2">
@@ -735,7 +759,7 @@ export function SequestreDetailClient({
               </div>
               <code
                 data-testid="client-guest-link-value"
-                className="block text-xs font-mono text-white bg-white/10 px-2.5 py-1.5 rounded-sm break-all"
+                className="block text-xs font-mono text-white bg-white/10 px-2.5 py-1.5 rounded-xl break-all"
               >
                 {generatedClientLink}
               </code>
@@ -755,7 +779,7 @@ export function SequestreDetailClient({
               <Link
                 href={generatedClientLink}
                 data-testid="open-client-guest-link"
-                className="tango-btn-press px-3.5 py-2 bg-white/10 hover:bg-white/20 border border-white/25 text-white text-xs font-mono uppercase tracking-wider rounded-sm"
+                className="tango-btn-press px-3.5 py-2 bg-white/10 hover:bg-white/20 border border-white/25 text-white text-xs font-mono uppercase tracking-wider rounded-xl"
               >
                 {isFr ? "Ouvrir la vue Client Invité" : "Open Guest View"}
               </Link>
@@ -763,7 +787,7 @@ export function SequestreDetailClient({
                 href={generatedClientLink}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="tango-btn-press inline-flex items-center gap-1.5 px-3.5 py-2 bg-transparent hover:bg-white/10 border border-[#F2B880]/50 text-[#F2B880] text-xs font-mono uppercase tracking-wider rounded-sm"
+                className="tango-btn-press inline-flex items-center gap-1.5 px-3.5 py-2 bg-transparent hover:bg-white/10 border border-[#F2B880]/50 text-[#F2B880] text-xs font-mono uppercase tracking-wider rounded-xl"
               >
                 <span>{isFr ? "Nouvel onglet" : "New tab"}</span>
                 <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
@@ -793,7 +817,7 @@ export function SequestreDetailClient({
           <form
             onSubmit={handleReviseAgreement}
             data-testid="reversion-form"
-            className="p-4 bg-[#FAF6F0] border border-[#1F2440]/25 rounded-sm space-y-3"
+            className="p-4 bg-[#FAF6F0] border border-[#1F2440]/25 rounded-xl space-y-3"
           >
             <div className="font-mono text-xs uppercase text-[#E85D3D] font-semibold">
               {isFr
@@ -811,7 +835,7 @@ export function SequestreDetailClient({
                   data-testid="reversion-title-input"
                   value={revTitle}
                   onChange={(e) => setRevTitle(e.target.value)}
-                  className="w-full px-3 py-2 bg-white border border-[#1F2440]/30 text-sm rounded-sm"
+                  className="w-full px-3 py-2 bg-white border border-[#1F2440]/30 text-sm rounded-xl"
                 />
               </div>
               <div>
@@ -826,7 +850,7 @@ export function SequestreDetailClient({
                   data-testid="reversion-scope-input"
                   value={revScope}
                   onChange={(e) => setRevScope(e.target.value)}
-                  className="w-full px-3 py-2 bg-white border border-[#1F2440]/30 text-sm rounded-sm"
+                  className="w-full px-3 py-2 bg-white border border-[#1F2440]/30 text-sm rounded-xl"
                 />
               </div>
             </div>
@@ -835,7 +859,7 @@ export function SequestreDetailClient({
                 type="submit"
                 disabled={busy}
                 data-testid="reversion-submit-btn"
-                className="tango-btn-press px-4 py-2 bg-[#1F2440] hover:bg-[#E85D3D] disabled:opacity-50 text-white text-xs font-mono uppercase rounded-sm"
+                className="tango-btn-press px-4 py-2 bg-[#1F2440] hover:bg-[#E85D3D] disabled:opacity-50 text-white text-xs font-mono uppercase rounded-xl"
               >
                 {activeActionKey === "revise_agreement"
                   ? isFr
@@ -848,7 +872,7 @@ export function SequestreDetailClient({
               <button
                 type="button"
                 onClick={() => setShowReversionForm(false)}
-                className="px-3 py-2 text-xs font-mono border border-[#1F2440]/25 rounded-sm bg-white"
+                className="px-3 py-2 text-xs font-mono border border-[#1F2440]/25 rounded-xl bg-white"
               >
                 {isFr ? "Annuler" : "Cancel"}
               </button>
@@ -861,7 +885,7 @@ export function SequestreDetailClient({
       {detail.nextFundingRequest && (
         <div
           data-testid="next-funding-callout"
-          className="bg-[#FAF6F0] border-l-4 border-l-[#E85D3D] p-4 border border-[#1F2440]/15 rounded-sm flex flex-wrap items-center justify-between gap-4"
+          className="bg-[#FAF6F0] border-l-4 border-l-[#E85D3D] p-4 border border-[#1F2440]/15 rounded-xl flex flex-wrap items-center justify-between gap-4"
         >
           <div className="space-y-1">
             <div className="font-mono text-xs uppercase text-[#E85D3D] font-semibold">
@@ -890,46 +914,46 @@ export function SequestreDetailClient({
         }
         className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
       >
-        <div className="bg-[#1F2440] text-[#FAF6F0] p-4 rounded-sm border border-[#1F2440]">
-          <div className="font-mono text-[11px] uppercase tracking-wider text-[#F2B880]">
+        <div className="tango-aurora-card p-4">
+          <div className="font-mono text-[11px] uppercase tracking-wider text-[#FFB067]">
             {isFr ? "Principal sécurisé" : "Protected Principal"}
           </div>
           <div
             data-testid="sequestre-secured-principal"
-            className="font-mono tabular-nums text-xl sm:text-2xl font-bold mt-1"
+            className="font-mono tabular-nums text-xl sm:text-2xl font-bold mt-1 text-white"
           >
             {formatEurCents(balances.securedPrincipalCents, locale)}
           </div>
         </div>
-        <div className="bg-white border border-[#1F2440]/20 p-4 rounded-sm">
-          <div className="font-mono text-[11px] uppercase tracking-wider text-[#6B7290]">
+        <div className="tango-bento-card p-4">
+          <div className="font-mono text-[11px] uppercase tracking-wider text-[#5E6687]">
             {isFr ? "Principal libérable" : "Releasable Principal"}
           </div>
           <div
             data-testid="sequestre-releasable-principal"
-            className="font-mono tabular-nums text-xl sm:text-2xl font-bold mt-1 text-[#1F2440]"
+            className="font-mono tabular-nums text-xl sm:text-2xl font-bold mt-1 text-[#141833]"
           >
             {formatEurCents(balances.releasablePrincipalCents, locale)}
           </div>
         </div>
-        <div className="bg-white border border-[#1F2440]/20 p-4 rounded-sm">
-          <div className="font-mono text-[11px] uppercase tracking-wider text-emerald-800">
+        <div className="tango-bento-card p-4">
+          <div className="font-mono text-[11px] uppercase tracking-wider text-emerald-700">
             {isFr ? "Principal libéré (Cumulé)" : "Released Principal"}
           </div>
           <div
             data-testid="sequestre-released-principal"
-            className="font-mono tabular-nums text-xl sm:text-2xl font-bold text-emerald-900 mt-1"
+            className="font-mono tabular-nums text-xl sm:text-2xl font-bold text-emerald-800 mt-1"
           >
             {formatEurCents(balances.releasedPrincipalCents, locale)}
           </div>
         </div>
-        <div className="bg-white border border-[#1F2440]/20 p-4 rounded-sm">
-          <div className="font-mono text-[11px] uppercase tracking-wider text-[#6B7290]">
+        <div className="tango-bento-card p-4">
+          <div className="font-mono text-[11px] uppercase tracking-wider text-[#5E6687]">
             {isFr ? "Principal remboursé (Cumulé)" : "Refunded Principal"}
           </div>
           <div
             data-testid="sequestre-refunded-principal"
-            className="font-mono tabular-nums text-xl sm:text-2xl font-bold mt-1 text-[#1F2440]"
+            className="font-mono tabular-nums text-xl sm:text-2xl font-bold mt-1 text-[#141833]"
           >
             {formatEurCents(balances.refundedPrincipalCents, locale)}
           </div>
@@ -983,7 +1007,7 @@ export function SequestreDetailClient({
             key={tab.id}
             type="button"
             onClick={() => setSectionTab(tab.id)}
-            className={`tango-btn-press px-3 py-1.5 text-xs font-mono whitespace-nowrap rounded-sm border transition-colors ${
+            className={`tango-btn-press px-3 py-1.5 text-xs font-mono whitespace-nowrap rounded-xl border transition-colors ${
               sectionTab === tab.id
                 ? "bg-[#1F2440] text-[#FAF6F0] border-[#1F2440]"
                 : "bg-white text-[#1F2440] border-[#1F2440]/20 hover:border-[#1F2440]"
@@ -1029,12 +1053,12 @@ export function SequestreDetailClient({
                 <div
                   key={ms.id}
                   data-testid={`milestone-card-${ms.orderIndex}`}
-                  className="bg-white border border-[#1F2440]/20 p-6 rounded-sm space-y-4 shadow-sm"
+                  className="tango-bento-card p-6 space-y-4"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="space-y-1 max-w-2xl">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono tabular-nums text-xs font-bold uppercase px-2 py-0.5 bg-[#FAF6F0] border border-[#E0D7C9] text-[#1F2440] rounded-sm">
+                        <span className="font-mono tabular-nums text-xs font-bold uppercase px-2 py-0.5 bg-[#FAF6F0] border border-[#E0D7C9] text-[#1F2440] rounded-xl">
                           {isFr ? `Jalon ${ms.orderIndex}` : `Milestone ${ms.orderIndex}`}
                         </span>
                         <StatusBadge
@@ -1107,7 +1131,7 @@ export function SequestreDetailClient({
                   {ms.lastChangeRequestReason && (
                     <div
                       data-testid={`milestone-change-reason-${ms.orderIndex}`}
-                      className="p-3.5 bg-[#F2B880]/25 border border-[#E85D3D]/50 rounded-sm text-xs font-mono text-[#1F2440]"
+                      className="p-3.5 bg-[#F2B880]/25 border border-[#E85D3D]/50 rounded-xl text-xs font-mono text-[#1F2440]"
                     >
                       <strong>
                         {isFr
@@ -1118,7 +1142,7 @@ export function SequestreDetailClient({
                     </div>
                   )}
 
-                  <div className="bg-[#FAF6F0] p-3.5 border border-[#1F2440]/10 rounded-sm space-y-1.5">
+                  <div className="bg-[#FAF6F0] p-3.5 border border-[#1F2440]/10 rounded-xl space-y-1.5">
                     <div className="font-mono text-[11px] uppercase text-[#6B7290]">
                       {isFr
                         ? "Critères d'acceptation binaires contractuels"
@@ -1143,7 +1167,7 @@ export function SequestreDetailClient({
 
                   {/* Submitted Deliverables History */}
                   {msDeliverables.length > 0 && (
-                    <div className="p-3.5 bg-white border border-[#E0D7C9] rounded-sm space-y-2">
+                    <div className="p-3.5 bg-white border border-[#E0D7C9] rounded-xl space-y-2">
                       <div className="font-mono text-[11px] uppercase text-[#6B7290]">
                         {isFr
                           ? `Dépôts enregistrés (${msDeliverables.length})`
@@ -1153,7 +1177,7 @@ export function SequestreDetailClient({
                         {msDeliverables.slice(0, 2).map((d) => (
                           <div
                             key={d.id}
-                            className="text-xs flex flex-wrap items-center justify-between gap-2 bg-[#FAF6F0]/60 px-3 py-2 rounded-sm"
+                            className="text-xs flex flex-wrap items-center justify-between gap-2 bg-[#FAF6F0]/60 px-3 py-2 rounded-xl"
                           >
                             <div className="space-y-0.5 min-w-0">
                               <p className="text-[#1F2440] font-medium truncate">
@@ -1197,7 +1221,7 @@ export function SequestreDetailClient({
                             activeDeliverableMsId === ms.id ? null : ms.id
                           );
                         }}
-                        className="tango-btn-press px-4 py-2 bg-[#E85D3D] hover:bg-[#d14c2d] text-[#FAF6F0] text-xs font-mono uppercase tracking-wider rounded-sm"
+                        className="tango-btn-press px-4 py-2 bg-[#E85D3D] hover:bg-[#d14c2d] text-[#FAF6F0] text-xs font-mono uppercase tracking-wider rounded-xl"
                       >
                         {ms.status === "CHANGES_REQUESTED"
                           ? isFr
@@ -1232,7 +1256,7 @@ export function SequestreDetailClient({
                   {activeDeliverableMsId === ms.id && (
                     <div
                       data-testid={`deliverable-form-panel-${ms.orderIndex}`}
-                      className="p-4 bg-[#FAF6F0] border border-[#1F2440]/25 rounded-sm space-y-4"
+                      className="p-4 bg-[#FAF6F0] border border-[#1F2440]/25 rounded-xl space-y-4"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="font-mono text-xs uppercase text-[#1F2440] font-semibold">
@@ -1243,7 +1267,7 @@ export function SequestreDetailClient({
                         <button
                           type="button"
                           onClick={() => handleRunDesignPreFlight(ms)}
-                          className="tango-btn-press inline-flex items-center gap-1.5 px-3 py-1 bg-white border border-[#1F2440]/30 hover:border-[#1F2440] text-[11px] font-mono uppercase rounded-sm"
+                          className="tango-btn-press inline-flex items-center gap-1.5 px-3 py-1 bg-white border border-[#1F2440]/30 hover:border-[#1F2440] text-[11px] font-mono uppercase rounded-xl"
                         >
                           <Sparkles
                             className="w-3 h-3 text-[#E85D3D]"
@@ -1258,7 +1282,7 @@ export function SequestreDetailClient({
                       </div>
 
                       {designBetaCheck && (
-                        <div className="p-3 bg-white border border-[#1F2440]/20 rounded-sm space-y-2 text-xs">
+                        <div className="p-3 bg-white border border-[#1F2440]/20 rounded-xl space-y-2 text-xs">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="font-mono font-semibold text-[#1F2440]">
                               {isFr
@@ -1315,7 +1339,7 @@ export function SequestreDetailClient({
                           data-testid={`deliverable-message-${ms.orderIndex}`}
                           value={delivMessage}
                           onChange={(e) => setDelivMessage(e.target.value)}
-                          className="w-full px-3 py-2 bg-white border border-[#1F2440]/30 text-sm rounded-sm"
+                          className="w-full px-3 py-2 bg-white border border-[#1F2440]/30 text-sm rounded-xl"
                         />
                       </div>
 
@@ -1328,7 +1352,7 @@ export function SequestreDetailClient({
                             type="text"
                             value={delivLinkLabel}
                             onChange={(e) => setDelivLinkLabel(e.target.value)}
-                            className="w-full px-3 py-1.5 bg-white border border-[#1F2440]/30 text-xs rounded-sm"
+                            className="w-full px-3 py-1.5 bg-white border border-[#1F2440]/30 text-xs rounded-xl"
                           />
                         </div>
                         <div>
@@ -1341,7 +1365,7 @@ export function SequestreDetailClient({
                             type="url"
                             value={delivLinkUrl}
                             onChange={(e) => setDelivLinkUrl(e.target.value)}
-                            className="w-full px-3 py-1.5 bg-white border border-[#1F2440]/30 text-xs font-mono rounded-sm"
+                            className="w-full px-3 py-1.5 bg-white border border-[#1F2440]/30 text-xs font-mono rounded-xl"
                           />
                         </div>
                         <div>
@@ -1354,7 +1378,7 @@ export function SequestreDetailClient({
                             type="text"
                             value={evidenceNote}
                             onChange={(e) => setEvidenceNote(e.target.value)}
-                            className="w-full px-3 py-1.5 bg-white border border-[#1F2440]/30 text-xs rounded-sm"
+                            className="w-full px-3 py-1.5 bg-white border border-[#1F2440]/30 text-xs rounded-xl"
                           />
                         </div>
                       </div>
@@ -1365,7 +1389,7 @@ export function SequestreDetailClient({
                           data-testid={`submit-deliverable-btn-${ms.orderIndex}`}
                           disabled={busy}
                           onClick={() => handleSubmitDeliverable(ms, false)}
-                          className="tango-btn-press px-5 py-2 bg-[#1F2440] hover:bg-[#E85D3D] disabled:opacity-50 text-white text-xs font-mono uppercase tracking-wider rounded-sm"
+                          className="tango-btn-press px-5 py-2 bg-[#1F2440] hover:bg-[#E85D3D] disabled:opacity-50 text-white text-xs font-mono uppercase tracking-wider rounded-xl"
                         >
                           {activeActionKey ===
                           `submit_deliverable_${ms.orderIndex}`
@@ -1380,7 +1404,7 @@ export function SequestreDetailClient({
                           type="button"
                           disabled={busy}
                           onClick={() => handleSubmitDeliverable(ms, true)}
-                          className="tango-btn-press px-3.5 py-2 bg-white border border-[#1F2440]/30 hover:border-[#1F2440] text-[#1F2440] text-xs font-mono uppercase rounded-sm"
+                          className="tango-btn-press px-3.5 py-2 bg-white border border-[#1F2440]/30 hover:border-[#1F2440] text-[#1F2440] text-xs font-mono uppercase rounded-xl"
                         >
                           {isFr ? "Enregistrer brouillon" : "Save draft"}
                         </button>
@@ -1399,7 +1423,7 @@ export function SequestreDetailClient({
         <section
           aria-label="Écritures du grand livre à partie double"
           data-testid="ledger-journal-section"
-          className="bg-white border border-[#1F2440]/20 p-6 rounded-sm space-y-4 shadow-sm"
+          className="tango-bento-card p-6 space-y-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -1416,7 +1440,7 @@ export function SequestreDetailClient({
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
-              <div className="text-xs font-mono tabular-nums text-[#6B7290] bg-[#FAF6F0] border border-[#E0D7C9] px-3 py-1 rounded-sm">
+              <div className="text-xs font-mono tabular-nums text-[#6B7290] bg-[#FAF6F0] border border-[#E0D7C9] px-3 py-1 rounded-xl">
                 Σ DEBIT{" "}
                 <strong className="text-[#1F2440]">
                   {formatEurCents(ledgerSummary.totalDebitCents, locale)}
@@ -1438,7 +1462,7 @@ export function SequestreDetailClient({
           </div>
 
           {ledgerTransactions.length === 0 ? (
-            <div className="p-6 bg-[#FAF6F0] border border-dashed border-[#1F2440]/20 rounded-sm text-xs font-mono text-[#6B7290]">
+            <div className="p-6 bg-[#FAF6F0] border border-dashed border-[#1F2440]/20 rounded-xl text-xs font-mono text-[#6B7290]">
               {isFr
                 ? "Aucune écriture enregistrée. Les paiements en attente ou échoués ne génèrent aucune écriture au grand livre."
                 : "No posted journal entries yet. Pending or declined payment attempts never touch the double-entry ledger."}
@@ -1458,11 +1482,11 @@ export function SequestreDetailClient({
                   <div
                     key={tx.id}
                     data-testid={`ledger-tx-${tx.transactionType}`}
-                    className="p-4 bg-[#FAF6F0] border border-[#1F2440]/15 rounded-sm text-xs font-mono space-y-3"
+                    className="p-4 bg-[#FAF6F0] border border-[#1F2440]/15 rounded-xl text-xs font-mono space-y-3"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1F2440]/10 pb-2.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="px-2 py-0.5 bg-[#1F2440] text-[#FAF6F0] rounded-sm font-bold">
+                        <span className="px-2 py-0.5 bg-[#1F2440] text-[#FAF6F0] rounded-xl font-bold">
                           {tx.transactionType}
                         </span>
                         <span className="text-[#1F2440] font-sans text-xs sm:text-sm font-medium">
@@ -1505,7 +1529,7 @@ export function SequestreDetailClient({
                         {debits.map((entry) => (
                           <div
                             key={entry.id}
-                            className="flex items-center justify-between gap-2 bg-white px-3 py-2 border border-[#1F2440]/10 rounded-sm"
+                            className="flex items-center justify-between gap-2 bg-white px-3 py-2 border border-[#1F2440]/10 rounded-xl"
                           >
                             <div className="min-w-0">
                               <div className="font-bold text-[#1F2440] truncate">
@@ -1531,7 +1555,7 @@ export function SequestreDetailClient({
                         {credits.map((entry) => (
                           <div
                             key={entry.id}
-                            className="flex items-center justify-between gap-2 bg-white px-3 py-2 border border-[#1F2440]/10 rounded-sm"
+                            className="flex items-center justify-between gap-2 bg-white px-3 py-2 border border-[#1F2440]/10 rounded-xl"
                           >
                             <div className="min-w-0">
                               <div className="font-bold text-[#1F2440] truncate">
@@ -1576,7 +1600,7 @@ export function SequestreDetailClient({
           {/* 3A. Contract Radar (Advisory, Immediate View, Optional Feedback) */}
           <div
             data-testid="contract-radar-panel"
-            className="bg-white border border-[#1F2440]/20 p-6 rounded-sm space-y-4 shadow-sm"
+            className="tango-bento-card p-6 space-y-4"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -1611,7 +1635,7 @@ export function SequestreDetailClient({
                   );
                   if (found) setContractText(found.content);
                 }}
-                className="w-full px-3 py-2 border border-[#1F2440]/30 text-xs bg-white rounded-sm"
+                className="w-full px-3 py-2 border border-[#1F2440]/30 text-xs bg-white rounded-xl"
               >
                 {BUNDLED_SAMPLE_CONTRACTS.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -1625,7 +1649,7 @@ export function SequestreDetailClient({
                 data-testid="contract-radar-textarea"
                 value={contractText}
                 onChange={(e) => setContractText(e.target.value)}
-                className="w-full px-3 py-2 border border-[#1F2440]/30 text-xs font-mono rounded-sm"
+                className="w-full px-3 py-2 border border-[#1F2440]/30 text-xs font-mono rounded-xl"
               />
 
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1643,7 +1667,7 @@ export function SequestreDetailClient({
                       "run_contract_radar"
                     )
                   }
-                  className="tango-btn-press px-4 py-2 bg-[#1F2440] hover:bg-[#E85D3D] disabled:opacity-50 text-white text-xs font-mono uppercase rounded-sm"
+                  className="tango-btn-press px-4 py-2 bg-[#1F2440] hover:bg-[#E85D3D] disabled:opacity-50 text-white text-xs font-mono uppercase rounded-xl"
                 >
                   {activeActionKey === "run_contract_radar"
                     ? isFr
@@ -1670,7 +1694,7 @@ export function SequestreDetailClient({
                 data-testid="contract-radar-results"
                 className="space-y-3 pt-3 border-t border-[#1F2440]/15"
               >
-                <div className="p-3.5 bg-[#FAF6F0] border border-[#1F2440]/15 rounded-sm text-xs space-y-1.5">
+                <div className="p-3.5 bg-[#FAF6F0] border border-[#1F2440]/15 rounded-xl text-xs space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-mono font-bold text-[#1F2440]">
                       {isFr ? "Risque global :" : "Overall risk:"}{" "}
@@ -1711,7 +1735,7 @@ export function SequestreDetailClient({
                       <div
                         key={flag.id}
                         data-testid={`radar-flag-${flag.category}`}
-                        className="p-3.5 border border-[#1F2440]/20 bg-white rounded-sm space-y-2 text-xs"
+                        className="p-3.5 border border-[#1F2440]/20 bg-white rounded-xl space-y-2 text-xs"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-mono font-bold text-[#1F2440]">
@@ -1734,7 +1758,7 @@ export function SequestreDetailClient({
                         <p className="text-[#1F2440]">
                           {isFr ? flag.explanationFr : flag.explanationEn}
                         </p>
-                        <div className="p-2.5 bg-emerald-950/[0.05] border border-emerald-800/20 rounded-sm flex items-start justify-between gap-2">
+                        <div className="p-2.5 bg-emerald-950/[0.05] border border-emerald-800/20 rounded-xl flex items-start justify-between gap-2">
                           <p className="text-emerald-950 font-medium">
                             <strong>
                               {isFr ? "Redline suggéré :" : "Suggested redline:"}
@@ -1807,7 +1831,7 @@ export function SequestreDetailClient({
                               );
                             }
                           }}
-                          className={`tango-btn-press px-2.5 py-1 border rounded-sm ${
+                          className={`tango-btn-press px-2.5 py-1 border rounded-xl ${
                             latestRadar?.advisoryFeedback === fb
                               ? "bg-[#1F2440] text-white border-[#1F2440]"
                               : "border-[#1F2440]/25 hover:bg-[#1F2440] hover:text-white"
@@ -1826,7 +1850,7 @@ export function SequestreDetailClient({
           {/* 3B. Deterministic Dunning / Communications Engine (Human Gate Required) */}
           <div
             data-testid="dunning-writer-panel"
-            className="bg-white border border-[#1F2440]/20 p-6 rounded-sm space-y-4 shadow-sm"
+            className="tango-bento-card p-6 space-y-4"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -1854,7 +1878,7 @@ export function SequestreDetailClient({
             </p>
 
             {/* Deterministic Facts Anchor Strip */}
-            <div className="p-3 bg-[#FAF6F0] border border-[#E0D7C9] rounded-sm flex flex-wrap items-center justify-between gap-2 text-xs font-mono tabular-nums">
+            <div className="p-3 bg-[#FAF6F0] border border-[#E0D7C9] rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs font-mono tabular-nums">
               <span className="text-[#6B7290]">
                 {isFr ? "Montant déterministe :" : "Deterministic amount:"}{" "}
                 <strong className="text-[#1F2440]">
@@ -1885,7 +1909,7 @@ export function SequestreDetailClient({
                         | "RAPPEL_FERME"
                     )
                   }
-                  className="w-full px-3 py-2 border border-[#1F2440]/30 text-xs bg-white rounded-sm"
+                  className="w-full px-3 py-2 border border-[#1F2440]/30 text-xs bg-white rounded-xl"
                 >
                   <option value="FUNDING_NUDGE">
                     {isFr
@@ -1912,7 +1936,7 @@ export function SequestreDetailClient({
                       e.target.value as "WARM" | "CALM_PROFESSIONAL" | "FIRM"
                     )
                   }
-                  className="w-full px-3 py-2 border border-[#1F2440]/30 text-xs bg-white rounded-sm"
+                  className="w-full px-3 py-2 border border-[#1F2440]/30 text-xs bg-white rounded-xl"
                 >
                   <option value="WARM">
                     {isFr ? "Chaleureux (WARM)" : "Warm (WARM)"}
@@ -1962,7 +1986,7 @@ export function SequestreDetailClient({
                     );
                   }
                 }}
-                className="tango-btn-press px-4 py-2 bg-[#1F2440] hover:bg-[#E85D3D] disabled:opacity-50 text-white text-xs font-mono uppercase rounded-sm"
+                className="tango-btn-press px-4 py-2 bg-[#1F2440] hover:bg-[#E85D3D] disabled:opacity-50 text-white text-xs font-mono uppercase rounded-xl"
               >
                 {activeActionKey === "generate_dunning_draft"
                   ? isFr
@@ -1988,7 +2012,7 @@ export function SequestreDetailClient({
             </div>
 
             {statutoryPreview && (
-              <div className="p-3.5 bg-[#FAF6F0] border border-[#1F2440]/20 rounded-sm space-y-2 text-xs font-mono">
+              <div className="p-3.5 bg-[#FAF6F0] border border-[#1F2440]/20 rounded-xl space-y-2 text-xs font-mono">
                 <div className="flex items-center justify-between">
                   <span className="uppercase text-[#E85D3D] font-bold">
                     {isFr
@@ -2022,7 +2046,7 @@ export function SequestreDetailClient({
             {latestDunningOutput && (
               <div
                 data-testid="dunning-draft-review-box"
-                className="p-4 bg-[#FAF6F0] border border-[#1F2440]/20 rounded-sm space-y-3"
+                className="p-4 bg-[#FAF6F0] border border-[#1F2440]/20 rounded-xl space-y-3"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
                   <span className="text-[#E85D3D] font-bold">
@@ -2068,7 +2092,7 @@ export function SequestreDetailClient({
                     data-testid="dunning-subject-input"
                     value={editedSubject}
                     onChange={(e) => setEditedSubject(e.target.value)}
-                    className="w-full px-3 py-1.5 bg-white disabled:bg-white/60 border border-[#1F2440]/30 text-xs font-mono rounded-sm"
+                    className="w-full px-3 py-1.5 bg-white disabled:bg-white/60 border border-[#1F2440]/30 text-xs font-mono rounded-xl"
                   />
                 </div>
 
@@ -2082,7 +2106,7 @@ export function SequestreDetailClient({
                     data-testid="dunning-body-input"
                     value={editedBody}
                     onChange={(e) => setEditedBody(e.target.value)}
-                    className="w-full px-3 py-1.5 bg-white disabled:bg-white/60 border border-[#1F2440]/30 text-xs font-mono rounded-sm"
+                    className="w-full px-3 py-1.5 bg-white disabled:bg-white/60 border border-[#1F2440]/30 text-xs font-mono rounded-xl"
                   />
                 </div>
 
@@ -2111,7 +2135,7 @@ export function SequestreDetailClient({
                         );
                       }
                     }}
-                    className="tango-btn-press px-3.5 py-2 bg-emerald-800 hover:bg-emerald-900 disabled:opacity-50 text-white text-xs font-mono uppercase rounded-sm"
+                    className="tango-btn-press px-3.5 py-2 bg-emerald-800 hover:bg-emerald-900 disabled:opacity-50 text-white text-xs font-mono uppercase rounded-xl"
                   >
                     {isFr
                       ? "Approuver & Envoyer l'e-mail"
@@ -2147,7 +2171,7 @@ export function SequestreDetailClient({
                         );
                       }
                     }}
-                    className="tango-btn-press px-3.5 py-2 bg-[#1F2440] hover:bg-[#E85D3D] disabled:opacity-50 text-white text-xs font-mono uppercase rounded-sm"
+                    className="tango-btn-press px-3.5 py-2 bg-[#1F2440] hover:bg-[#E85D3D] disabled:opacity-50 text-white text-xs font-mono uppercase rounded-xl"
                   >
                     {isFr
                       ? "Enregistrer l'édition & Envoyer"
@@ -2177,7 +2201,7 @@ export function SequestreDetailClient({
                         );
                       }
                     }}
-                    className="tango-btn-press px-3.5 py-2 border border-[#E85D3D] text-[#E85D3D] hover:bg-[#E85D3D]/10 disabled:opacity-50 text-xs font-mono uppercase rounded-sm"
+                    className="tango-btn-press px-3.5 py-2 border border-[#E85D3D] text-[#E85D3D] hover:bg-[#E85D3D]/10 disabled:opacity-50 text-xs font-mono uppercase rounded-xl"
                   >
                     {isFr ? "Rejeter (Ne pas envoyer)" : "Reject (Do not send)"}
                   </button>
@@ -2192,7 +2216,7 @@ export function SequestreDetailClient({
       {showSection("VERSIONS") && (
         <section className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
           {/* Draft Invoices */}
-          <div className="bg-white border border-[#1F2440]/20 p-6 rounded-sm space-y-4 shadow-sm">
+          <div className="tango-bento-card p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <span className="font-mono text-xs uppercase text-[#E85D3D]">
@@ -2228,7 +2252,7 @@ export function SequestreDetailClient({
                     );
                   }
                 }}
-                className="tango-btn-press inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#1F2440] hover:bg-[#E85D3D] disabled:opacity-50 text-white text-xs font-mono uppercase rounded-sm"
+                className="tango-btn-press inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#1F2440] hover:bg-[#E85D3D] disabled:opacity-50 text-white text-xs font-mono uppercase rounded-xl"
               >
                 <FileText className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>
@@ -2250,7 +2274,7 @@ export function SequestreDetailClient({
             </p>
 
             {detail.draftInvoices.length === 0 ? (
-              <p className="text-xs text-[#6B7290] bg-[#FAF6F0] p-4 rounded-sm border border-[#E0D7C9]">
+              <p className="text-xs text-[#6B7290] bg-[#FAF6F0] p-4 rounded-xl border border-[#E0D7C9]">
                 {isFr
                   ? "Aucune facture brouillon générée pour ce séquestre."
                   : "No draft invoice generated for this agreement yet."}
@@ -2261,7 +2285,7 @@ export function SequestreDetailClient({
                   <div
                     key={inv.id}
                     data-testid={`draft-invoice-row-${inv.invoiceNumber}`}
-                    className="p-3.5 bg-[#FAF6F0] border border-[#1F2440]/15 rounded-sm flex flex-wrap items-center justify-between gap-2 text-xs font-mono tabular-nums"
+                    className="p-3.5 bg-[#FAF6F0] border border-[#1F2440]/15 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs font-mono tabular-nums"
                   >
                     <div>
                       <strong className="text-[#1F2440]">
@@ -2273,7 +2297,7 @@ export function SequestreDetailClient({
                     <div className="flex items-center gap-2">
                       <Link
                         href={`/app/invoices/${inv.id}`}
-                        className="px-2.5 py-1 bg-white border border-[#1F2440]/25 hover:border-[#1F2440] rounded-sm text-[#1F2440]"
+                        className="px-2.5 py-1 bg-white border border-[#1F2440]/25 hover:border-[#1F2440] rounded-xl text-[#1F2440]"
                       >
                         {isFr ? "Aperçu & Impression" : "Preview & Print"}
                       </Link>
@@ -2282,7 +2306,7 @@ export function SequestreDetailClient({
                         data-testid={`download-invoice-pdf-${inv.invoiceNumber}`}
                         target="_blank"
                         rel="noreferrer"
-                        className="px-2.5 py-1 bg-[#E85D3D] hover:bg-[#d14c2d] text-white rounded-sm"
+                        className="px-2.5 py-1 bg-[#E85D3D] hover:bg-[#d14c2d] text-white rounded-xl"
                       >
                         PDF ↗
                       </a>
@@ -2294,7 +2318,7 @@ export function SequestreDetailClient({
           </div>
 
           {/* Immutable Agreement Versions */}
-          <div className="bg-white border border-[#1F2440]/20 p-6 rounded-sm space-y-4 shadow-sm">
+          <div className="tango-bento-card p-6 space-y-4">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <span className="font-mono text-xs uppercase text-[#E85D3D]">
@@ -2320,7 +2344,7 @@ export function SequestreDetailClient({
                 return (
                   <div
                     key={v.id}
-                    className="p-3.5 bg-[#FAF6F0] border border-[#1F2440]/15 rounded-sm space-y-2"
+                    className="p-3.5 bg-[#FAF6F0] border border-[#1F2440]/15 rounded-xl space-y-2"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
@@ -2360,7 +2384,7 @@ export function SequestreDetailClient({
                       </button>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 border border-[#E0D7C9] rounded-sm">
+                    <div className="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 border border-[#E0D7C9] rounded-xl">
                       <span className="text-[11px] text-[#6B7290] truncate">
                         SHA-256 : {v.contentHash}
                       </span>
@@ -2404,7 +2428,7 @@ export function SequestreDetailClient({
       {showSection("AUDIT") && (
         <section
           aria-label={isFr ? "Journal d'audit" : "Audit trail"}
-          className="bg-white border border-[#1F2440]/20 p-6 rounded-sm space-y-4 shadow-sm"
+          className="tango-bento-card p-6 space-y-4"
         >
           <div className="flex items-center justify-between gap-2">
             <div>
@@ -2434,7 +2458,7 @@ export function SequestreDetailClient({
                   className="py-2.5 flex flex-wrap items-center justify-between gap-2"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="font-mono text-[11px] uppercase px-2 py-0.5 bg-[#FAF6F0] border border-[#E0D7C9] text-[#1F2440] rounded-sm shrink-0">
+                    <span className="font-mono text-[11px] uppercase px-2 py-0.5 bg-[#FAF6F0] border border-[#E0D7C9] text-[#1F2440] rounded-xl shrink-0">
                       {log.actorRole}
                     </span>
                     <span className="text-[#1F2440]">
@@ -2477,7 +2501,7 @@ export function SequestreDetailClient({
                 rows={3}
                 value={disputeReason}
                 onChange={(e) => setDisputeReason(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-[#1F2440]/30 text-xs rounded-sm"
+                className="w-full px-3 py-2 bg-white border border-[#1F2440]/30 text-xs rounded-xl"
               />
             </div>
           </div>

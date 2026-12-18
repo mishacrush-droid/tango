@@ -131,20 +131,20 @@ export function CopyButton({
   const variantStyles: Record<NonNullable<CopyButtonProps["variant"]>, string> =
     {
       default: copied
-        ? "bg-emerald-950/10 border-emerald-700/40 text-emerald-900"
-        : "bg-white border-[#1F2440]/25 text-[#1F2440] hover:border-[#1F2440] hover:bg-[#FAF6F0]",
+        ? "bg-[#10B981]/15 border-[#10B981]/45 text-[#065F46]"
+        : "bg-white border-[#141833]/15 text-[#141833] hover:border-[#635BFF]/45 hover:bg-[#FFFDF9]",
       navy: copied
-        ? "bg-emerald-800 border-emerald-700 text-[#FAF6F0]"
-        : "bg-[#1F2440] border-[#1F2440] text-[#FAF6F0] hover:bg-[#2a3156]",
+        ? "bg-[#10B981] border-[#10B981] text-white"
+        : "bg-[#141833] border-[#141833] text-[#FFFDF9] hover:bg-[#1E2554]",
       coral: copied
-        ? "bg-emerald-800 border-emerald-700 text-[#FAF6F0]"
-        : "bg-[#E85D3D] border-[#E85D3D] text-[#FAF6F0] hover:bg-[#d14c2d]",
+        ? "bg-[#10B981] border-[#10B981] text-white"
+        : "bg-[#FF5436] border-[#FF5436] text-white hover:bg-[#E04022]",
       subtle: copied
-        ? "bg-emerald-950/10 border-emerald-700/35 text-emerald-900"
-        : "bg-[#FAF6F0] border-[#E0D7C9] text-[#1F2440] hover:border-[#1F2440]/40 hover:bg-[#E0D7C9]/35",
+        ? "bg-[#10B981]/15 border-[#10B981]/40 text-[#065F46]"
+        : "bg-[#141833]/[0.04] border-[#141833]/12 text-[#141833] hover:border-[#635BFF]/35 hover:bg-[#635BFF]/[0.06]",
       ghost: copied
-        ? "bg-emerald-950/10 border-transparent text-emerald-900"
-        : "bg-transparent border-transparent text-[#6B7290] hover:text-[#1F2440] hover:bg-[#1F2440]/5",
+        ? "bg-[#10B981]/15 border-transparent text-[#065F46]"
+        : "bg-transparent border-transparent text-[#5E6687] hover:text-[#141833] hover:bg-[#141833]/5",
     };
 
   return (
@@ -158,7 +158,7 @@ export function CopyButton({
         (copied ? defaultCopiedLabel : `${defaultLabel}`)
       }
       title={copied ? defaultCopiedLabel : defaultLabel}
-      className={`tango-btn-press inline-flex items-center justify-center font-mono uppercase tracking-wider border rounded-sm transition-all duration-150 select-none ${sizeStyles[size]} ${variantStyles[variant]} ${className}`}
+      className={`tango-btn-press inline-flex items-center justify-center font-mono uppercase tracking-wider border rounded-lg transition-all duration-150 select-none ${sizeStyles[size]} ${variantStyles[variant]} ${className}`}
     >
       <span className="relative inline-flex items-center justify-center shrink-0">
         {copied ? (

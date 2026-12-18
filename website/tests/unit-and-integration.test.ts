@@ -1,12 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
   allocateFundingTrancheToMilestones,
+  assertMilestoneCoversFreelancerFee,
   assertValidMilestoneTransition,
   assertValidSequestreTransition,
   buildDefault304030Template,
+  calculateAllocatedTranchePricing,
+  calculateEstimatedDisputeMediationFee,
+  calculateMinimumMilestonePrincipalCents,
   calculateProvisionalPricing,
+  calculateRefundNetOfPspFee,
   computeNextFundingRequest,
   evaluateSequestreLifecycleFromMilestones,
+  FLAT_RATE_CARD_VERSION,
   InvalidStateTransitionError,
   TrustTierService,
   validateMilestoneAmounts,
@@ -28,64 +34,178 @@ import {
 import { createIsolatedTestService } from "@tango/testing";
 import { AuthorizationError, ValidationError } from "@tango/db";
 
-describe("1. Provisional Pricing Engine & TrustTierService", () => {
-  it("enforces the sharp €1,000.00 free-tier boundary and €1,000.01 paid boundary with New €9 minimum", () => {
-    const atFreeBoundary = calculateProvisionalPricing({
-      totalAgreementCents: 100_000, // €1,000.00
-      relationshipTier: "NEW",
-      feeBearer: "FREELANCER",
-    });
-    expect(atFreeBoundary.isFreeTier).toBe(true);
-    expect(atFreeBoundary.estimatedFeeCents).toBe(0);
-    expect(atFreeBoundary.collectedFeeCents).toBe(0);
-
-    const justAboveFree = calculateProvisionalPricing({
-      totalAgreementCents: 100_001, // €1,000.01 -> 4.9% = 4,900 cents (€49.00)
-      relationshipTier: "NEW",
-      feeBearer: "FREELANCER",
-    });
-    expect(justAboveFree.isFreeTier).toBe(false);
-    expect(justAboveFree.estimatedFeeCents).toBe(4900);
-    expect(justAboveFree.collectedFeeCents).toBe(0);
-  });
-
-  it("applies Trusted 1.9% rate and €990 cap on large agreements", () => {
-    const underCap = calculateProvisionalPricing({
-      totalAgreementCents: 1_000_000, // €10,000 -> 1.9% = €190 (19,000 cents)
-      relationshipTier: "TRUSTED",
+describe("1. Flat 4.9% HT Per-Milestone Pricing Engine (RC-FLAT-490-HT-V1) & Client History", () => {
+  it("eliminates the €1,000 free tier and enforces flat 4.9% HT + 20% VAT with €9.00 HT minimum per milestone tranche", () => {
+    const atOldFreeBoundary = calculateProvisionalPricing({
+      totalAgreementCents: 100_000, // €1,000.00 -> €49.00 HT + €9.80 VAT = €58.80 TTC
       feeBearer: "CLIENT",
     });
-    expect(underCap.estimatedFeeCents).toBe(19_000);
-    expect(underCap.capApplied).toBe(false);
+    expect(atOldFreeBoundary.rateCardVersion).toBe(FLAT_RATE_CARD_VERSION);
+    expect(atOldFreeBoundary.isFreeTier).toBe(false);
+    expect(atOldFreeBoundary.estimatedFeeHtCents).toBe(4_900);
+    expect(atOldFreeBoundary.estimatedFeeCents).toBe(4_900);
+    expect(atOldFreeBoundary.estimatedVatCents).toBe(980);
+    expect(atOldFreeBoundary.estimatedFeeTtcCents).toBe(5_880);
+    expect(atOldFreeBoundary.grossClientTotalTtcCents).toBe(105_880);
+    expect(atOldFreeBoundary.minimumApplied).toBe(false);
+    expect(atOldFreeBoundary.collectedFeeCents).toBe(0);
 
-    const overCap = calculateProvisionalPricing({
-      totalAgreementCents: 8_000_000, // €80,000 -> 1.9% = €1,520 -> capped at €990 (99,000 cents)
-      relationshipTier: "TRUSTED",
+    // Minimum fee boundary: €183.67 * 4.9% = 899.983 -> 900c (€9.00 HT); €184.00 * 4.9% = 901.6 -> 902c
+    const belowMin = calculateProvisionalPricing({
+      totalAgreementCents: 18_300, // €183.00 -> raw 897c -> min 900c HT
       feeBearer: "CLIENT",
     });
-    expect(overCap.estimatedFeeCents).toBe(99_000);
-    expect(overCap.capApplied).toBe(true);
-    expect(overCap.clientFeeShareCents).toBe(99_000);
-    expect(overCap.freelancerFeeShareCents).toBe(0);
+    expect(belowMin.minimumApplied).toBe(true);
+    expect(belowMin.estimatedFeeHtCents).toBe(900);
+    expect(belowMin.estimatedVatCents).toBe(180);
+    expect(belowMin.estimatedFeeTtcCents).toBe(1_080);
+
+    const aboveMin = calculateProvisionalPricing({
+      totalAgreementCents: 18_400, // €184.00 -> 902c HT
+      feeBearer: "CLIENT",
+    });
+    expect(aboveMin.minimumApplied).toBe(false);
+    expect(aboveMin.estimatedFeeHtCents).toBe(902);
+
+    // Per-milestone minimum on 3 × €100 = €300 -> 3 × €9.00 HT = €27.00 HT (€32.40 TTC)
+    const threeSmall = calculateProvisionalPricing({
+      totalAgreementCents: 30_000,
+      milestoneAmountsCents: [10_000, 10_000, 10_000],
+      feeBearer: "CLIENT",
+    });
+    expect(threeSmall.minimumApplied).toBe(true);
+    expect(threeSmall.minimumAppliedCount).toBe(3);
+    expect(threeSmall.estimatedFeeHtCents).toBe(2_700);
+    expect(threeSmall.estimatedVatCents).toBe(540);
+    expect(threeSmall.estimatedFeeTtcCents).toBe(3_240);
+    expect(threeSmall.tranches).toHaveLength(3);
   });
 
-  it("computes the canonical €12,000 New relationship with 30% acompte (€588 estimate, €3,600 initial principal, €0 collected)", () => {
+  it("applies identical uncapped 4.9% HT rate across all relationship history labels (NEW, PROVEN, TRUSTED)", () => {
+    for (const tier of ["NEW", "PROVEN", "TRUSTED"] as const) {
+      const large = calculateProvisionalPricing({
+        totalAgreementCents: 10_000_000, // €100,000 -> €4,900 HT (no cap)
+        relationshipTier: tier,
+        feeBearer: "CLIENT",
+      });
+      expect(large.rateBps).toBe(490);
+      expect(large.capApplied).toBe(false);
+      expect(large.estimatedFeeHtCents).toBe(490_000);
+      expect(large.estimatedVatCents).toBe(98_000);
+      expect(large.estimatedFeeTtcCents).toBe(588_000);
+      expect(large.clientFeeShareTtcCents).toBe(588_000);
+      expect(large.freelancerFeeShareTtcCents).toBe(0);
+    }
+  });
+
+  it("computes canonical €12,000 30/40/30 SPLIT_50_50 with exact HT/VAT/TTC splits and guards tiny milestones", () => {
     const res = calculateProvisionalPricing({
-      totalAgreementCents: 1_200_000, // €12,000
-      relationshipTier: "NEW",
+      totalAgreementCents: 1_200_000,
+      milestoneAmountsCents: [360_000, 480_000, 360_000],
       feeBearer: "SPLIT_50_50",
-      initialFundingBps: 3000, // 30%
+      initialFundingBps: 3000,
     });
-    expect(res.estimatedFeeCents).toBe(58_800); // €588.00
-    expect(res.freelancerFeeShareCents).toBe(29_400); // €294.00
-    expect(res.clientFeeShareCents).toBe(29_400); // €294.00
-    expect(res.initialFundingPrincipalCents).toBe(360_000); // €3,600.00
-    expect(res.remainingUnfundedPrincipalCents).toBe(840_000); // €8,400.00
+    expect(res.estimatedFeeHtCents).toBe(58_800); // €588.00 HT
+    expect(res.estimatedVatCents).toBe(11_760); // €117.60 VAT
+    expect(res.estimatedFeeTtcCents).toBe(70_560); // €705.60 TTC
+    expect(res.freelancerFeeShareHtCents).toBe(29_400);
+    expect(res.clientFeeShareHtCents).toBe(29_400);
+    expect(res.freelancerFeeShareTtcCents).toBe(35_280);
+    expect(res.clientFeeShareTtcCents).toBe(35_280);
+    expect(res.grossClientTotalTtcCents).toBe(1_235_280);
+    expect(res.netFreelancerTotalCents).toBe(1_164_720);
+    expect(res.tranches[0]?.grossClientFundingCents).toBe(370_584);
+    expect(res.tranches[0]?.netFreelancerPayoutCents).toBe(349_416);
+    expect(res.initialFundingPrincipalCents).toBe(360_000);
+    expect(res.remainingUnfundedPrincipalCents).toBe(840_000);
     expect(res.collectedFeeCents).toBe(0);
     expect(res.feeCollectionStatus).toBe("DISABLED_STAGE_1_ESTIMATE_ONLY");
+
+    // Odd-cent split: €184.00 -> 902c HT, €183.80 -> 901c HT (odd) + 180c VAT = 1081c TTC
+    const odd = calculateProvisionalPricing({
+      totalAgreementCents: 18_380,
+      feeBearer: "SPLIT_50_50",
+    });
+    expect(odd.estimatedFeeHtCents).toBe(901);
+    expect(odd.freelancerFeeShareHtCents + odd.clientFeeShareHtCents).toBe(901);
+    expect(odd.freelancerVatShareCents + odd.clientVatShareCents).toBe(odd.estimatedVatCents);
+    expect(odd.freelancerFeeShareTtcCents).toBe(540);
+    expect(odd.clientFeeShareTtcCents).toBe(541);
+
+    // Minimum milestone principal guard (prevents negative payout after €9 HT + 20% VAT = €10.80 TTC)
+    expect(calculateMinimumMilestonePrincipalCents("FREELANCER")).toBe(1_081);
+    expect(calculateMinimumMilestonePrincipalCents("SPLIT_50_50")).toBe(541);
+    expect(calculateMinimumMilestonePrincipalCents("CLIENT")).toBe(1);
+    expect(() => assertMilestoneCoversFreelancerFee(1_000, "FREELANCER")).toThrow();
+    expect(() => assertMilestoneCoversFreelancerFee(1_081, "FREELANCER")).not.toThrow();
+    expect(() => assertMilestoneCoversFreelancerFee(1_000, "CLIENT")).not.toThrow();
   });
 
-  it("resolves relationship tiers via TrustTierService (0=NEW, >=1=PROVEN, injectable TRUSTED)", () => {
+  it("never double-charges the €9.00 HT minimum on partial slices of the same milestone, and computes net-of-PSP refunds & mediation estimate", () => {
+    const slice1 = calculateAllocatedTranchePricing({
+      allocations: [
+        {
+          milestoneId: "m1",
+          allocatedCents: 5_000,
+          milestoneTotalCents: 10_000,
+          previouslyQuotedPrincipalCents: 0,
+          previouslyQuotedFeeHtCents: 0,
+        },
+      ],
+      feeBearer: "CLIENT",
+    });
+    expect(slice1.feeHtCents).toBe(900);
+
+    const slice2 = calculateAllocatedTranchePricing({
+      allocations: [
+        {
+          milestoneId: "m1",
+          allocatedCents: 5_000,
+          milestoneTotalCents: 10_000,
+          previouslyQuotedPrincipalCents: 5_000,
+          previouslyQuotedFeeHtCents: slice1.feeHtCents,
+        },
+      ],
+      feeBearer: "CLIENT",
+    });
+    expect(slice2.feeHtCents).toBe(0);
+    expect(slice1.feeHtCents + slice2.feeHtCents).toBe(900);
+
+    // Refund net of PSP fee: SPLIT_50_50 (€3,600 + €105.84 - €41.00 = €3,664.84)
+    const refSplit = calculateRefundNetOfPspFee({
+      fundedPrincipalCents: 360_000,
+      fundedClientFeeTtcCents: 10_584,
+      nonRefundablePspFeeCents: 4_100,
+    });
+    expect(refSplit.grossFundedCents).toBe(370_584);
+    expect(refSplit.netClientRefundCents).toBe(366_484);
+
+    // Refund net of PSP fee: FREELANCER 100% (€3,600 - €41.00 = €3,559.00)
+    const refFl = calculateRefundNetOfPspFee({
+      fundedPrincipalCents: 360_000,
+      fundedClientFeeTtcCents: 0,
+      nonRefundablePspFeeCents: 4_100,
+    });
+    expect(refFl.netClientRefundCents).toBe(355_900);
+
+    expect(() =>
+      calculateRefundNetOfPspFee({
+        fundedPrincipalCents: 1_000,
+        nonRefundablePspFeeCents: 2_000,
+      })
+    ).toThrow();
+
+    // Separate contested mediation working assumption (€49 HT + 2%)
+    const med = calculateEstimatedDisputeMediationFee(360_000);
+    expect(med.fixedHtCents).toBe(4_900);
+    expect(med.variableHtCents).toBe(7_200);
+    expect(med.totalHtCents).toBe(12_100);
+    expect(med.totalTtcCents).toBe(14_520);
+    expect(med.borneBy).toBe("LOSING_PARTY");
+    expect(med.isWorkingAssumption).toBe(true);
+  });
+
+  it("resolves non-pricing client history badges via TrustTierService (0=NEW, >=1=PROVEN, override TRUSTED)", () => {
     expect(TrustTierService.resolveTier({ cleanCompletedCount: 0 })).toBe("NEW");
     expect(TrustTierService.resolveTier({ cleanCompletedCount: 1 })).toBe("PROVEN");
     expect(TrustTierService.resolveTier({ cleanCompletedCount: 5 })).toBe("PROVEN");

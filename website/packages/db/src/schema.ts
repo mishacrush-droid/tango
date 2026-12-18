@@ -2,6 +2,7 @@ import {
   pgTable,
   text,
   integer,
+  bigint,
   boolean,
   timestamp,
   jsonb,
@@ -41,6 +42,22 @@ export const users = pgTable("users", {
     .notNull()
     .default("NOT_STARTED"),
   pspAccountId: text("psp_account_id"),
+  pspOnboardingId: text("psp_onboarding_id"),
+  pspOnboardingUrl: text("psp_onboarding_url"),
+  pspPayoutIbanId: text("psp_payout_iban_id"),
+  pspPayoutIbanMasked: text("psp_payout_iban_masked"),
+  pspPayoutIbanStatus: integer("psp_payout_iban_status"),
+  legalForm: text("legal_form")
+    .$type<"MICRO_ENTREPRENEUR" | "EI" | "SOCIETE">()
+    .notNull()
+    .default("SOCIETE"),
+  vatNumber: text("vat_number"),
+  vatExempt293b: boolean("vat_exempt_293b").notNull().default(false),
+  vatOnDebits: boolean("vat_on_debits").notNull().default(false),
+  rcsCity: text("rcs_city"),
+  shareCapitalCents: bigint("share_capital_cents", { mode: "number" }),
+  lemonwayCguVersionAccepted: text("lemonway_cgu_version_accepted"),
+  lemonwayCguAcceptedAt: timestamp("lemonway_cgu_accepted_at"),
   locale: text("locale").$type<"fr" | "en">().notNull().default("fr"),
   emailNotificationsEnabled: boolean("email_notifications_enabled")
     .notNull()
@@ -86,6 +103,13 @@ export const clients = pgTable("clients", {
   name: text("name").notNull(),
   companyName: text("company_name").notNull(),
   email: text("email").notNull(),
+  siren: text("siren"),
+  vatNumber: text("vat_number"),
+  billingAddress: text("billing_address"),
+  deliveryAddress: text("delivery_address"),
+  b2bAttestedAt: timestamp("b2b_attested_at"),
+  lemonwayCguVersionAccepted: text("lemonway_cgu_version_accepted"),
+  lemonwayCguAcceptedAt: timestamp("lemonway_cgu_accepted_at"),
   cleanCompletedCount: integer("clean_completed_count").notNull().default(0),
   injectedTrustedTier: boolean("injected_trusted_tier").notNull().default(false),
   notes: text("notes").notNull().default(""),
@@ -122,6 +146,11 @@ export const sequestres = pgTable("sequestres", {
   reconciliationHoldReason: text("reconciliation_hold_reason"),
   kycRestrictionHold: boolean("kyc_restriction_hold").notNull().default(false),
   feeQuoteId: text("fee_quote_id"),
+  escrowWalletId: text("escrow_wallet_id"),
+  aiOptOut: boolean("ai_opt_out").notNull().default(false),
+  contractTemplateId: text("contract_template_id"),
+  contractTemplateVersion: text("contract_template_version"),
+  ipTransferMode: text("ip_transfer_mode").notNull().default("ON_FULL_RELEASE"),
   sentAt: timestamp("sent_at"),
   acceptedAt: timestamp("accepted_at"),
   firstFundedAt: timestamp("first_funded_at"),
@@ -179,6 +208,15 @@ export const milestones = pgTable("milestones", {
   acceptanceCriteriaJson: jsonb("acceptance_criteria_json")
     .$type<string[]>()
     .notNull(),
+  criteriaJson: jsonb("criteria_json").$type<Array<Record<string, unknown>>>(),
+  reviewWindowBusinessDays: integer("review_window_business_days")
+    .notNull()
+    .default(7),
+  reviewDeadlineAt: timestamp("review_deadline_at"),
+  reviewExtendedAt: timestamp("review_extended_at"),
+  maxRevisionRounds: integer("max_revision_rounds").notNull().default(2),
+  revisionCount: integer("revision_count").notNull().default(0),
+  deliveryManifestSha256: text("delivery_manifest_sha256"),
   status: text("status")
     .$type<MilestoneStatus>()
     .notNull()
@@ -285,7 +323,18 @@ export const pspInstructions = pgTable("psp_instructions", {
     .$type<"RELEASE" | "REFUND">()
     .notNull(),
   amountCents: integer("amount_cents").notNull(),
+  nonRefundablePspFeeCents: bigint("non_refundable_psp_fee_cents", {
+    mode: "number",
+  })
+    .notNull()
+    .default(0),
+  platformFeeTtcCents: bigint("platform_fee_ttc_cents", {
+    mode: "number",
+  })
+    .notNull()
+    .default(0),
   providerReference: text("provider_reference").notNull().unique(),
+  secondaryProviderReference: text("secondary_provider_reference"),
   status: text("status")
     .$type<"PENDING" | "SUCCEEDED" | "FAILED">()
     .notNull()

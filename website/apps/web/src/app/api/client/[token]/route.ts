@@ -6,6 +6,7 @@ import { webhookInbox } from "@tango/db";
 import {
   buildApiErrorResponse,
   enforceRateLimit,
+  extractTrustedClientIp,
   getInitializedService,
   getStage2Service,
   persistAndScanUploadedFiles,
@@ -32,6 +33,19 @@ const clientActionSchema = z.discriminatedUnion("action", [
       "SEPA_FAILURE",
       "EXPIRED_SESSION",
     ]),
+  }),
+  z.object({
+    action: z.literal("create_lemonway_funding"),
+    rail: z.enum(["CARD_CB", "SEPA_CREDIT_TRANSFER"]),
+    locale: z.enum(["fr", "en"]).default("fr"),
+  }),
+  z.object({
+    action: z.literal("simulate_lemonway_wire_arrival"),
+    intentId: z.string().min(1),
+  }),
+  z.object({
+    action: z.literal("sync_lemonway_funding"),
+    intentId: z.string().min(1),
   }),
   z.object({
     action: z.literal("replay_last_webhook"),
@@ -163,6 +177,48 @@ export async function POST(
       });
     }
 
+    if (parsed.action === "create_lemonway_funding") {
+      const stage2 = await getStage2Service();
+      const { sequestre, tokenRecord } = await service.verifyClientToken(token);
+      const res = await stage2.initiateLemonwayClientFunding({
+        sequestreId: sequestre.id,
+        payerEmail: tokenRecord.scopedEmail,
+        rail: parsed.rail,
+        rawClientToken: token,
+        locale: parsed.locale,
+        psuIp: extractTrustedClientIp(request),
+        psuUserAgent: request.headers.get("user-agent") ?? undefined,
+      });
+      return NextResponse.json({
+        ok: true,
+        ...res,
+      });
+    }
+
+    if (parsed.action === "simulate_lemonway_wire_arrival") {
+      const stage2 = await getStage2Service();
+      await service.verifyClientToken(token);
+      const res = await stage2.simulateLemonwayVirtualIbanArrival({
+        intentId: parsed.intentId,
+      });
+      return NextResponse.json({
+        ok: true,
+        ...res,
+      });
+    }
+
+    if (parsed.action === "sync_lemonway_funding") {
+      const stage2 = await getStage2Service();
+      await service.verifyClientToken(token);
+      const res = await stage2.syncLemonwayFundingIntent({
+        intentId: parsed.intentId,
+      });
+      return NextResponse.json({
+        ok: true,
+        ...res,
+      });
+    }
+
     if (parsed.action === "replay_last_webhook") {
       const { sequestre } = await service.verifyClientToken(token);
       const [lastWebhook] = await service.db
@@ -197,6 +253,21 @@ export async function POST(
         stage2.runtime.config.EMERGENCY_STOP_ACTIVE
       ) {
         throw new EmergencyStopBlockedError("approve_milestone");
+      }
+      const { sequestre } = await service.verifyClientToken(token);
+      if (sequestre.escrowWalletId) {
+        const lwRes = await stage2.approveMilestoneViaLemonway({
+          sequestreId: sequestre.id,
+          milestoneId: parsed.milestoneId,
+        });
+        return NextResponse.json({
+          ok: true,
+          instructionId: lwRes.instructionId,
+          providerReference: lwRes.providerReference,
+          lemonwayReleased: true,
+          netFreelancerPayoutCents: lwRes.netFreelancerPayoutCents,
+          platformFeeTtcCents: lwRes.platformFeeTtcCents,
+        });
       }
       const res = await service.approveMilestoneByClient({
         rawClientToken: token,

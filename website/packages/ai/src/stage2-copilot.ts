@@ -707,6 +707,7 @@ export function runScopeToSequestreBetaExtraction(params: {
   );
   const provisionalPricing = calculateProvisionalPricing({
     totalAgreementCents: totalAmountCents,
+    milestoneAmountsCents: amounts304030,
     relationshipTier: "NEW",
     feeBearer: "SPLIT_50_50",
     initialFundingBps: depositBps,

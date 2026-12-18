@@ -1,6 +1,17 @@
 <svg viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <rect width="128" height="128" rx="28" fill="#1F2440"/>
-  <circle cx="48" cy="64" r="28" stroke="#FAF6F0" stroke-width="6"/>
-  <circle cx="80" cy="64" r="28" stroke="#E85D3D" stroke-width="6"/>
-  <path d="M64 42C72 48 76 55.5 76 64C76 72.5 72 80 64 86C56 80 52 72.5 52 64C52 55.5 56 48 64 42Z" fill="#F2B880" fill-opacity="0.35"/>
+  <defs>
+    <linearGradient id="bg" x1="8" y1="8" x2="120" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E2554"/>
+      <stop offset="100%" stop-color="#11152E"/>
+    </linearGradient>
+    <linearGradient id="bar" x1="20" y1="24" x2="108" y2="42" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF5436"/>
+      <stop offset="100%" stop-color="#FF9F5A"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="30" fill="url(#bg)"/>
+  <rect x="20" y="23" width="88" height="19" rx="9.5" fill="url(#bar)"/>
+  <rect x="28" y="52" width="19" height="33" rx="9.5" fill="#818CF8"/>
+  <rect x="54.5" y="48" width="19" height="58" rx="9.5" fill="#FFFDF9"/>
+  <rect x="81" y="52" width="19" height="45" rx="9.5" fill="#10B981"/>
 </svg>

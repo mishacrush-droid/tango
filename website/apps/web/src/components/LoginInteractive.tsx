@@ -2,7 +2,8 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { InlineToastBanner, useToast } from "@/components/ui";
+import { ArrowRight, CheckCircle2, Mail, Shield, Sparkles } from "lucide-react";
+import { InlineToastBanner, motion, useToast } from "@/components/ui";
 
 function isValidEmail(val: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val.trim());
@@ -26,8 +27,8 @@ export function LoginInteractive({
   const [error, setError] = useState<string | null>(
     expiredLinkError
       ? isFr
-        ? "Ce lien de connexion a expiré ou a déjà été utilisé. Demandez un nouveau lien ci-dessous."
-        : "This sign-in link has expired or has already been used. Request a fresh link below."
+        ? "Ce lien a expiré ou a déjà été utilisé. Demandez un nouveau lien."
+        : "This sign-in link has expired. Request a fresh link below."
       : null
   );
   const [submissionState, setSubmissionState] = useState<
@@ -44,8 +45,8 @@ export function LoginInteractive({
     if (!emailFormatOk) {
       setError(
         isFr
-          ? "Veuillez saisir une adresse e-mail professionnelle valide."
-          : "Please enter a valid work email address."
+          ? "Veuillez saisir une adresse e-mail valide."
+          : "Please enter a valid work email."
       );
       return;
     }
@@ -71,9 +72,7 @@ export function LoginInteractive({
       if (!res.ok || !data.ok) {
         const msg =
           data.error ??
-          (isFr
-            ? "Impossible d'envoyer le lien de connexion."
-            : "Unable to send sign-in link.");
+          (isFr ? "Impossible d'envoyer le lien." : "Unable to send link.");
         setError(msg);
         toastError(msg);
         return;
@@ -82,17 +81,13 @@ export function LoginInteractive({
       if (data.invited) {
         setSubmissionState("EMAIL_SENT");
         toastInfo(
-          isFr
-            ? "Lien de connexion envoyé par e-mail."
-            : "Sign-in link sent to your inbox."
+          isFr ? "Lien envoyé par e-mail." : "Sign-in link sent to your inbox."
         );
       } else {
         setSubmissionState("INVITE_REQUIRED");
       }
     } catch {
-      const msg = isFr
-        ? "Erreur réseau lors de la demande de connexion."
-        : "Network error while requesting sign-in link.";
+      const msg = isFr ? "Erreur réseau." : "Network error.";
       setError(msg);
       toastError(msg);
     } finally {
@@ -101,36 +96,33 @@ export function LoginInteractive({
   };
 
   return (
-    <div className="max-w-xl mx-auto px-4 sm:px-6 py-16 sm:py-20 space-y-6">
-      <div className="space-y-3">
-        <span className="font-mono text-xs uppercase tracking-widest text-[#E85D3D]">
-          {isFr
-            ? "Accès Membres & Cohorte Pilote"
-            : "Member & Pilot Cohort Sign-In"}
+    <div className="max-w-lg mx-auto px-4 sm:px-6 py-14 sm:py-20 space-y-6">
+      <div className="text-center space-y-2">
+        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#635BFF]/12 text-[#4338CA] font-mono text-xs font-semibold uppercase">
+          <Mail className="w-3.5 h-3.5" />
+          {isFr ? "Lien Magique Sans Mot de Passe" : "Passwordless Magic Link"}
         </span>
-        <h1 className="font-editorial text-4xl sm:text-5xl text-[#1F2440]">
+        <h1 className="font-editorial text-4xl sm:text-5xl text-[#141833]">
           {isFr ? "Connexion à Tango" : "Sign in to Tango"}
         </h1>
-        <p className="text-base text-[#1F2440]/80 leading-relaxed">
-          {isFr
-            ? "Authentification sécurisée sans mot de passe par lien à usage unique envoyé sur votre adresse professionnelle."
-            : "Passwordless authentication via a single-use link sent directly to your work email."}
-        </p>
       </div>
 
       {opsRedirectRequested && (
         <div
           data-testid="ops-auth-required-banner"
-          className="p-4 bg-[#1F2440] text-[#FAF6F0] border border-[#1F2440] rounded-sm text-xs font-mono leading-relaxed"
+          className="p-4 rounded-2xl tango-aurora-card text-xs font-mono flex items-start gap-3"
         >
-          <span className="text-[#F2B880] font-semibold uppercase block mb-1">
-            {isFr
-              ? "Authentification Équipe Tango requise"
-              : "Tango Staff Authentication Required"}
-          </span>
-          {isFr
-            ? "L'accès à la console d'opérations est strictement réservé aux comptes internes habilités."
-            : "Access to the operations console is strictly restricted to authorized internal staff accounts."}
+          <Shield className="w-4 h-4 text-[#FFB067] shrink-0 mt-0.5" />
+          <div>
+            <span className="text-[#FFB067] font-semibold uppercase block">
+              {isFr ? "Accès Équipe Tango requis" : "Tango Staff Auth Required"}
+            </span>
+            <span className="text-[#C3CAE8]">
+              {isFr
+                ? "Console réservée aux opérateurs habilités."
+                : "Restricted to authorized operations staff."}
+            </span>
+          </div>
         </div>
       )}
 
@@ -143,41 +135,24 @@ export function LoginInteractive({
         />
       )}
 
-      <div className="bg-white border border-[#1F2440]/20 p-6 sm:p-8 rounded-sm shadow-sm space-y-6">
+      <div className="tango-bento-card p-6 sm:p-8 space-y-5">
         {submissionState === "EMAIL_SENT" ? (
-          <div
+          <motion.div
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
             data-testid="magic-link-sent-card"
-            className="space-y-4 py-2"
+            className="space-y-4 text-center py-2"
           >
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 bg-emerald-950/10 text-emerald-900 border border-emerald-700/30 rounded-sm text-xs font-mono uppercase">
-              <span>✓</span>
-              <span>
-                {isFr ? "Lien envoyé" : "Sign-in link dispatched"}
-              </span>
-            </div>
-            <h2 className="font-editorial text-2xl text-[#1F2440]">
-              {isFr
-                ? "Consultez votre boîte de réception"
-                : "Check your email inbox"}
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#10B981]/15 text-[#065F46] text-xs font-mono font-semibold">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              {isFr ? "Lien envoyé" : "Link sent"}
+            </span>
+            <h2 className="font-editorial text-2xl text-[#141833]">
+              {isFr ? "Vérifiez votre boîte mail" : "Check your inbox"}
             </h2>
-            <p className="text-sm text-[#1F2440]/80 leading-relaxed">
-              {isFr ? (
-                <>
-                  Nous avons envoyé un lien de connexion à usage unique à{" "}
-                  <strong className="font-mono text-[#1F2440]">
-                    {email.trim()}
-                  </strong>
-                  . Ce lien est valable pendant 30 minutes.
-                </>
-              ) : (
-                <>
-                  We sent a single-use sign-in link to{" "}
-                  <strong className="font-mono text-[#1F2440]">
-                    {email.trim()}
-                  </strong>
-                  . The link expires in 30 minutes.
-                </>
-              )}
+            <p className="text-sm text-[#5E6687]">
+              {isFr ? "Lien valable 30 min envoyé à " : "30-min link sent to "}
+              <strong className="font-mono text-[#141833]">{email.trim()}</strong>
             </p>
             <button
               type="button"
@@ -186,61 +161,50 @@ export function LoginInteractive({
                 setEmail("");
                 setEmailTouched(false);
               }}
-              className="text-xs font-mono uppercase tracking-wider text-[#6B7290] hover:text-[#1F2440] underline underline-offset-4"
+              className="text-xs font-mono text-[#635BFF] hover:underline"
             >
-              {isFr
-                ? "Utiliser une autre adresse e-mail"
-                : "Use a different email address"}
+              {isFr ? "Changer d'adresse" : "Use another email"}
             </button>
-          </div>
+          </motion.div>
         ) : submissionState === "INVITE_REQUIRED" ? (
-          <div
+          <motion.div
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
             data-testid="invite-only-notice-card"
-            className="space-y-5 py-1"
+            className="space-y-4"
           >
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 bg-[#F2B880]/30 text-[#1F2440] border border-[#E85D3D]/40 rounded-sm text-xs font-mono uppercase">
+            <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#FF9F5A]/25 text-[#9A3412] text-xs font-mono font-semibold">
+              {isFr ? "Accès sur invitation pilote" : "Pilot Invite Required"}
+            </span>
+            <h2 className="font-editorial text-2xl text-[#141833]">
               {isFr
-                ? "Ouverture sur invitation · Cohorte Pilote"
-                : "Invite-Only Rollout · Pilot Cohort"}
-            </div>
-            <div className="space-y-2">
-              <h2 className="font-editorial text-2xl text-[#1F2440]">
-                {isFr
-                  ? "Votre adresse n'est pas encore activée dans le pilote"
-                  : "This email does not have an active pilot invitation yet"}
-              </h2>
-              <p className="text-sm text-[#1F2440]/80 leading-relaxed">
-                {isFr
-                  ? "Nous ouvrons les comptes Tango Séquestre par vagues successives afin d'accompagner chaque indépendant et ses clients. Demandez votre invitation prioritaire ou explorez immédiatement l'espace Sandbox."
-                  : "We onboard new studios and independent consultants in curated waves. Request priority pilot access or launch an isolated Sandbox workspace right now."}
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                ? "Cette adresse n'est pas encore activée"
+                : "This email isn't in an active wave yet"}
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Link
                 href={pilotHref}
                 data-testid="invite-go-pilot-btn"
-                className="tango-btn-press inline-flex items-center justify-center px-4 py-2.5 bg-[#E85D3D] hover:bg-[#d14e30] text-white text-xs font-mono uppercase tracking-wider rounded-sm text-center"
+                className="tango-btn-press tango-btn-coral inline-flex items-center justify-center px-4 py-2.5 text-xs font-semibold !rounded-full"
               >
-                {isFr ? "Rejoindre le pilote →" : "Apply for the pilot →"}
+                {isFr ? "Rejoindre le pilote →" : "Join the pilot →"}
               </Link>
               <Link
                 href={sandboxHref}
                 data-testid="invite-go-sandbox-btn"
-                className="tango-btn-press inline-flex items-center justify-center px-4 py-2.5 bg-[#1F2440] hover:bg-[#2c3359] text-[#FAF6F0] text-xs font-mono uppercase tracking-wider rounded-sm text-center"
+                className="tango-btn-press inline-flex items-center justify-center px-4 py-2.5 bg-[#141833] text-white text-xs font-semibold rounded-full"
               >
-                {isFr ? "Essayer le Sandbox →" : "Try the Sandbox →"}
+                {isFr ? "Tester le Sandbox →" : "Try the Sandbox →"}
               </Link>
             </div>
-
             <button
               type="button"
               onClick={() => setSubmissionState("IDLE")}
-              className="text-xs font-mono uppercase tracking-wider text-[#6B7290] hover:text-[#1F2440] underline underline-offset-4"
+              className="text-xs font-mono text-[#5E6687] hover:text-[#141833]"
             >
-              {isFr ? "← Essayer une autre adresse" : "← Try another email"}
+              ← {isFr ? "Autre adresse" : "Try another email"}
             </button>
-          </div>
+          </motion.div>
         ) : (
           <form
             onSubmit={handleRequestMagicLink}
@@ -250,9 +214,9 @@ export function LoginInteractive({
             <div className="space-y-1.5">
               <label
                 htmlFor="login-email"
-                className="block text-xs font-mono uppercase tracking-wider text-[#1F2440] font-semibold"
+                className="block text-xs font-mono uppercase tracking-wider text-[#141833] font-semibold"
               >
-                {isFr ? "Adresse e-mail professionnelle" : "Work email address"}
+                {isFr ? "E-mail professionnel" : "Work email"}
               </label>
               <input
                 id="login-email"
@@ -263,15 +227,11 @@ export function LoginInteractive({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 onBlur={() => setEmailTouched(true)}
-                placeholder={
-                  isFr
-                    ? "prenom@votre-studio.fr"
-                    : "you@your-studio.com"
-                }
-                className={`w-full px-3.5 py-2.5 bg-[#FAF6F0] border rounded-sm text-sm text-[#1F2440] focus:outline-none focus:bg-white transition-colors ${
+                placeholder={isFr ? "prenom@studio.fr" : "you@studio.com"}
+                className={`w-full px-4 py-3 bg-[#FFFDF9] border text-sm text-[#141833] ${
                   emailTouched && !emailFormatOk
-                    ? "border-[#E85D3D]"
-                    : "border-[#1F2440]/30 focus:border-[#1F2440]"
+                    ? "border-[#FF5436]"
+                    : "border-[#141833]/15"
                 }`}
               />
             </div>
@@ -280,56 +240,40 @@ export function LoginInteractive({
               type="submit"
               data-testid="request-magic-link-btn"
               disabled={loading}
-              className="tango-btn-press w-full py-3 px-4 bg-[#1F2440] hover:bg-[#E85D3D] disabled:opacity-60 text-[#FAF6F0] text-xs font-mono uppercase tracking-wider font-semibold rounded-sm transition-colors"
+              className="tango-btn-press w-full py-3.5 px-5 bg-[#141833] hover:bg-[#635BFF] disabled:opacity-60 text-white text-sm font-semibold rounded-full inline-flex items-center justify-center gap-2"
             >
-              {loading
-                ? isFr
-                  ? "Envoi du lien sécurisé..."
-                  : "Sending secure sign-in link..."
-                : isFr
-                  ? "Recevoir mon lien de connexion →"
-                  : "Send sign-in link →"}
+              <span>
+                {loading
+                  ? isFr
+                    ? "Envoi..."
+                    : "Sending..."
+                  : isFr
+                    ? "Recevoir mon lien de connexion"
+                    : "Send sign-in link"}
+              </span>
+              <ArrowRight className="w-4 h-4" />
             </button>
           </form>
         )}
       </div>
 
-      {/* Dedicated Sandbox & Pilot Callout Card */}
-      <div className="bg-[#1F2440] text-[#FAF6F0] p-6 rounded-sm border border-[#1F2440] space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-mono text-[11px] uppercase tracking-wider text-[#F2B880]">
+      {/* Instant Sandbox Shortcut */}
+      <div className="tango-aurora-card p-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <Sparkles className="w-4 h-4 text-[#FFB067] shrink-0" />
+          <span className="text-xs sm:text-sm text-white">
             {isFr
-              ? "Essai immédiat sans compte"
-              : "Instant Hands-On Product Trial"}
-          </span>
-          <span className="px-2 py-0.5 bg-[#E85D3D] text-white font-mono text-[10px] uppercase rounded-sm">
-            {isFr ? "Mode Test · 24h" : "Test Mode · 24h"}
+              ? "Curieux ? Testez le produit sans compte."
+              : "Curious? Explore hands-on with no account."}
           </span>
         </div>
-        <p className="text-sm text-[#FAF6F0]/90 leading-relaxed">
-          {isFr
-            ? "Explorez l'expérience complète Freelance + Client Invité dans un espace Sandbox privé et isolé, pré-chargé avec des missions types."
-            : "Explore the complete Freelancer + Guest Client journey in a private, isolated Sandbox workspace pre-loaded with sample agreements."}
-        </p>
-        <div className="flex flex-wrap items-center gap-4 pt-1">
-          <Link
-            href={sandboxHref}
-            data-testid="login-to-sandbox-link"
-            className="inline-flex items-center text-xs font-mono uppercase tracking-wider text-[#F2B880] hover:text-white underline underline-offset-4"
-          >
-            {isFr
-              ? "Lancer le Sandbox interactif →"
-              : "Open Interactive Sandbox →"}
-          </Link>
-          <Link
-            href={pilotHref}
-            className="inline-flex items-center text-xs font-mono uppercase tracking-wider text-[#A8ADC4] hover:text-white underline underline-offset-4"
-          >
-            {isFr
-              ? "Demander une invitation pilote →"
-              : "Request pilot invitation →"}
-          </Link>
-        </div>
+        <Link
+          href={sandboxHref}
+          data-testid="login-to-sandbox-link"
+          className="px-3.5 py-1.5 rounded-full bg-white/12 hover:bg-white/20 text-xs font-mono text-[#6EE7B7] transition-colors"
+        >
+          {isFr ? "Sandbox 24h →" : "24h Sandbox →"}
+        </Link>
       </div>
     </div>
   );

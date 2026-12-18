@@ -1,21 +1,29 @@
-# Pricing Decision — Séquestre Fee (supersedes the flat 1.5–2% in early drafts)
+# Pricing Decision — Séquestre Fee (`RC-FLAT-490-HT-V1`)
 
-> Decision from the pricing review of 2026-09-24. The founder proposed 3–5%; analysis landed on trust-priced tiers.
+> **Decision locked 2026-12-17.** Supersedes the 2026-09-24 trust-tiered model (`4.9% / 2.9% / 1.9%` capped at `€990`), the `≤ €1,000` free tier, and the `€14–19/month` *Tango Pro* subscription.
 
-## On the 3–5% séquestre fee: right instinct, wrong shape
+## Summary of Launch Business Model
 
-**Where 5% works:** small, first-time transactions. Escrow.com charges 3.25% (with $25–50 minimums) on deals under $5K, and generic escrow services run 0.5–2% tiered *downward* as amounts grow. Against the freelancer's actual alternatives — collection agencies at 15–30% of the recovered amount, or total loss — a 4–5% guarantee fee on a new €2K client is an easy yes.
+Tango launches as an **escrow-only** B2B platform (**Tango Séquestre** + MVP AI workflow tools included). Budgeting / salary-smoothing (*Tango Salaire*) and recurring subscriptions (*Tango Pro*) are out of scope at launch.
 
-**Where 5% kills us:** big projects and repeat clients. The real competitor isn't another escrow product — it's the free, customary 30% *acompte* by bank transfer. At 5% on a €20K project, that's €1,000 for "trust" — the client refuses, or worse, the freelancer uses Tango once and bypasses us on the renewal. Flat 5% also invites Escrow.com-style tier comparison, where we're simply more expensive above €5K.
+| Parameter | Decision |
+| :--- | :--- |
+| **Subscription** | **€0 / month** (no subscription; pay only when a milestone runs through Tango). |
+| **Free tier** | **Eliminated** (every transaction is priced). |
+| **Transaction fee** | **Flat `4.9% HT`** (`490 bps`) **per milestone tranche**, across all clients regardless of relationship history. |
+| **Minimum fee** | **`€9.00 HT` per milestone tranche** (applies when tranche principal is below `€183.67`; applied once per milestone, never doubled on partial slices). |
+| **Maximum cap** | **None** (uncapped on large deals). |
+| **VAT (TVA)** | **`+20%` French standard TVA** (`5.88% TTC`; `€10.80 TTC` minimum). Confirm final VAT qualification (CGI art. 256 vs. 261 C / 260 B) with French tax counsel under `D-FEE-001`. |
+| **Fee bearer** | **3-way flexibility per project:** `50/50 Split`, `100% Freelancer`, or `100% Client`. |
+| **Charging & recognition** | Charged **pro-rata per milestone tranche**; **earned strictly upon milestone release**. Upfront client fees stay in `DEFERRED_CLIENT_FEE_LIABILITY` until release. |
+| **Refund policy** | On a refunded milestone, Tango refunds **100% of its unearned fee minus the actual non-refundable PSP commission** across all fee-bearer modes (disclosed explicitly in the CGU). |
+| **AI workflow tools** | **Included** in the `4.9% HT` fee (Scope-to-Séquestre, Acceptance Assistant, deterministic reminders). |
+| **Contested dispute mediation** | **Charged separately** — working assumption **`€49.00 HT + 2%`** of the disputed amount, borne by the losing party (to be calibrated precisely prior to go-live). |
+| **Selected launch PSP** | **Lemonway** (ACPR-licensed Payment Institution, CIB 16568), paired with REGAFI PSP-agent registration (CMF art. L.523-1). |
 
-**Margin floor:** PSP rails cost roughly 1.2–1.9% on card-funded flows plus platform fees, so at a 3% blended fee the net margin is thin — and 5% flat would push volume toward the price-sensitive large tickets where we earn least.
+## Rationale
 
-## Decision — trust-priced tiers
-
-| Tier | Fee | When |
-|---|---|---|
-| New relationship | **4.9%** (min €9) | First séquestre with a new client |
-| Proven client | **2.9%** | Client completed one séquestre cleanly |
-| Trusted client | **1.9%** (capped ~€990) | Repeat history, low dispute risk |
-
-This keeps the 3–5% economics exactly where the risk and willingness-to-pay live, stays competitive at scale, and — the elegant part — the declining fee *gamifies trust*: "bring a client, prove the relationship, pay less." Every transaction feeds the payor reliability graph that becomes our moat. Freelancers will happily pay 4.9% on a scary new client and feel rewarded, not taxed, as it drops.
+1. **Stronger unit economics:** The prior tiered model eroded blended take rate to `~2.6%` (`~1.0%` net after PSP/dispute costs). Flat `4.9% HT` over Lemonway rails preserves `~3.8%–4.5%` gross margin per deal (before fixed fees), easily funding MVP AI costs (`€0.30–0.80/active user/month`) without a SaaS paywall and cutting break-even volume roughly in half.
+2. **Simplicity & trust signal:** One transparent rate (`4.9% HT`, min `€9 HT/milestone`, `€0/month`) removes SaaS fatigue and avoids attracting low-intent free-tier abuse.
+3. **French B2B VAT hygiene:** Quoting `HT + 20% TVA` preserves the full `4.9%` revenue (vs. `4.08% HT` if VAT were absorbed in `4.9% TTC`), matches French B2B convention (VAT-registered clients and established freelancers reclaim TVA), preserves 100% input VAT recovery for Tango, and avoids the French *taxe sur les salaires* (CGI art. 231, up to `13.6%` of gross payroll) that hits VAT-exempt companies.
+4. **Relationship history preserved:** Clean completion counts (`NEW / PROVEN / TRUSTED`) remain stored as non-pricing client history for display and the future payor reliability graph.

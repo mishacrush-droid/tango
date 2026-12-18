@@ -427,3 +427,4 @@ export class SimulatedPspProvider implements PspProvider {
 }
 
 export * from "./stage2-contracts";
+export * from "./lemonway";

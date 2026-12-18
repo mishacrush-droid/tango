@@ -1,6 +1,6 @@
 # ADR 0001 — Provider-Neutral Payment Execution & Separate KYC Boundary
 
-- **Status**: Accepted (`R0` Disabled Foundation; live/sandbox execution gated on `D-PSP-001`)
+- **Status**: Accepted (`R0` Disabled Foundation; **selected launch PSP: Lemonway (ACPR CIB 16568)**; live/sandbox execution remains gated on `D-PSP-001` pending signed contract, REGAFI agent registration, and credentials)
 - **Date**: 2026-11-12
 - **Deciders**: Payments Architecture, Security Engineering, Regulatory Counsel
 
@@ -11,9 +11,10 @@ In Stage 1, payment orchestration coupled simulation-specific fields (`scenario`
 ## Decision
 
 1. **Provider-Neutral Payment Contract (`ProviderNeutralPaymentAdapter`)**:
-   - Located in `packages/payments/src/stage2-contracts.ts`.
+   - Located in `packages/payments/src/stage2-contracts.ts` (`SELECTED_LAUNCH_PSP_PROVIDER = "lemonway"`).
    - Zero simulation `scenario` parameters exist on the production contract.
-   - Supports `CARD_CB`, `SEPA_CREDIT_TRANSFER`, and `SEPA_DIRECT_DEBIT` (gated by `SELECTED_SEPA_RAIL`).
+   - Supports `CARD_CB` and `SEPA_CREDIT_TRANSFER` (plus Virtual IBAN wire instructions via `bankTransferInstructions`). `SEPA_DIRECT_DEBIT` Core is **not** recommended for escrow due to the 8-week unconditional refund right.
+   - Includes wallet-based escrow fields (`payerProviderAccountId`, `escrowWalletId`, `clientFeeTtcCents`, `platformFeeCents`, `feeWalletId`, `nonRefundablePspFeeCents`) to execute Lemonway's 2-step release (P2P split to freelancer wallet + Tango fee wallet, then SEPA Money-Out) and net-of-PSP-fee refunds.
 2. **Separate Onboarding/KYC Contract (`KycProvider`)**:
    - Freelancer KYC/KYB/AML onboarding and capability retrieval (`retrieveAccountCapabilities`) are isolated from payment collection so KYC restrictions (`RESTRICTED`, `PAYOUT_DISABLED`, `SUSPENDED`) fail closed before funding or payout.
 3. **Durable Intent Before Network Call**:

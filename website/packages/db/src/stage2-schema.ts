@@ -10,6 +10,7 @@ import {
 import type {
   AuthenticationStrength,
   ExtendedKycStatus,
+  MilestoneTranchePricingResult,
   PaymentRail,
   ProviderAttemptStatus,
   ReconciliationExceptionSeverity,
@@ -18,7 +19,10 @@ import type {
   StorageQuarantineStatus,
 } from "@tango/domain";
 import type { SettlementReportLine } from "@tango/ledger";
-import type { FailureClassification } from "@tango/payments";
+import type {
+  BankTransferInstructions,
+  FailureClassification,
+} from "@tango/payments";
 
 export const schemaMigrations = pgTable("schema_migrations", {
   version: text("version").primaryKey(),
@@ -205,6 +209,7 @@ export const paymentIntents = pgTable("payment_intents", {
   requestFingerprint: text("request_fingerprint").notNull(),
   rail: text("rail").$type<PaymentRail>().notNull(),
   amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
+  grossChargeCents: bigint("gross_charge_cents", { mode: "number" }),
   currency: text("currency").$type<"EUR">().notNull().default("EUR"),
   feeQuoteId: text("fee_quote_id"),
   status: text("status")
@@ -212,6 +217,9 @@ export const paymentIntents = pgTable("payment_intents", {
     .notNull()
     .default("DISPATCH_PENDING"),
   hostedRedirectUrl: text("hosted_redirect_url"),
+  bankTransferInstructionsJson: jsonb("bank_transfer_instructions_json").$type<
+    BankTransferInstructions | null
+  >(),
   returnNonce: text("return_nonce"),
   environmentMode: text("environment_mode")
     .$type<"simulated" | "sandbox" | "live">()
@@ -315,6 +323,9 @@ export const feeQuotes = pgTable("fee_quotes", {
   netSettlementCents: bigint("net_settlement_cents", {
     mode: "number",
   }).notNull(),
+  trancheBreakdownJson: jsonb("tranche_breakdown_json").$type<
+    MilestoneTranchePricingResult[]
+  >(),
   feeCollectionEnabled: boolean("fee_collection_enabled")
     .notNull()
     .default(false),
@@ -401,6 +412,11 @@ export const ordinaryInvoices = pgTable("ordinary_invoices", {
   partyTaxSnapshotJson: jsonb("party_tax_snapshot_json")
     .$type<Record<string, unknown>>()
     .notNull(),
+  operationCategory: text("operation_category")
+    .$type<"PS" | "LB" | "LBPS">()
+    .notNull()
+    .default("PS"),
+  clientSiren: text("client_siren"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -454,4 +470,109 @@ export const aiJobs = pgTable("ai_jobs", {
   lastError: text("last_error"),
   completedAt: timestamp("completed_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const lemonwayEmulatorRecords = pgTable("lemonway_emulator_records", {
+  recordKey: text("record_key").primaryKey(),
+  recordKind: text("record_kind").notNull(),
+  payloadJson: jsonb("payload_json")
+    .$type<Record<string, unknown>>()
+    .notNull(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export type PspInstructionLegKind =
+  | "P2P_NET_PRINCIPAL"
+  | "P2P_PLATFORM_FEE"
+  | "MONEY_OUT_PAYOUT"
+  | "REFUND_SOURCE"
+  | "P2P_PSP_FEE_RECOVERY";
+
+export type PspInstructionLegStatus =
+  | "PENDING"
+  | "SUCCEEDED"
+  | "FAILED"
+  | "UNKNOWN_OUTCOME";
+
+export const pspInstructionLegs = pgTable("psp_instruction_legs", {
+  id: text("id").primaryKey(),
+  instructionId: text("instruction_id").notNull(),
+  sequestreId: text("sequestre_id").notNull(),
+  legKind: text("leg_kind").$type<PspInstructionLegKind>().notNull(),
+  idempotencyKey: text("idempotency_key").notNull().unique(),
+  amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
+  sourceAccountId: text("source_account_id"),
+  destinationAccountId: text("destination_account_id"),
+  providerLegRef: text("provider_leg_ref"),
+  status: text("status")
+    .$type<PspInstructionLegStatus>()
+    .notNull()
+    .default("PENDING"),
+  failureMessage: text("failure_message"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export const disputeProposals = pgTable("dispute_proposals", {
+  id: text("id").primaryKey(),
+  disputeId: text("dispute_id").notNull(),
+  sequestreId: text("sequestre_id").notNull(),
+  milestoneId: text("milestone_id").notNull(),
+  roundNumber: integer("round_number").notNull(),
+  proposedByRole: text("proposed_by_role")
+    .$type<"CLIENT" | "FREELANCER" | "MEDIATOR">()
+    .notNull(),
+  proposedByLabel: text("proposed_by_label").notNull(),
+  proposalKind: text("proposal_kind")
+    .$type<"RESUME_DELIVERY" | "RELEASE_PRINCIPAL" | "REFUND_ALL" | "SPLIT">()
+    .notNull(),
+  releaseCents: bigint("release_cents", { mode: "number" }).notNull().default(0),
+  refundCents: bigint("refund_cents", { mode: "number" }).notNull().default(0),
+  rationale: text("rationale").notNull(),
+  status: text("status")
+    .$type<"OPEN" | "ACCEPTED" | "REJECTED" | "SUPERSEDED" | "EXPIRED">()
+    .notNull()
+    .default("OPEN"),
+  decidedByRole: text("decided_by_role"),
+  decidedAt: timestamp("decided_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const disputeMessages = pgTable("dispute_messages", {
+  id: text("id").primaryKey(),
+  disputeId: text("dispute_id").notNull(),
+  sequestreId: text("sequestre_id").notNull(),
+  authorRole: text("author_role")
+    .$type<"CLIENT" | "FREELANCER" | "MEDIATOR" | "OPS">()
+    .notNull(),
+  authorLabel: text("author_label").notNull(),
+  bodyText: text("body_text").notNull(),
+  evidenceKeysJson: jsonb("evidence_keys_json")
+    .$type<string[]>()
+    .notNull()
+    .default([]),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const emailSuppressions = pgTable("email_suppressions", {
+  email: text("email").primaryKey(),
+  reason: text("reason")
+    .$type<"HARD_BOUNCE" | "SPAM_COMPLAINT" | "MANUAL_SUPPRESSION">()
+    .notNull(),
+  sourceProvider: text("source_provider").notNull().default("unknown"),
+  suppressedAt: timestamp("suppressed_at").notNull().defaultNow(),
+});
+
+export const emailReceipts = pgTable("email_receipts", {
+  id: text("id").primaryKey(),
+  providerMessageId: text("provider_message_id").unique(),
+  sequestreId: text("sequestre_id"),
+  milestoneId: text("milestone_id"),
+  recipientEmail: text("recipient_email").notNull(),
+  category: text("category").notNull(),
+  deliveryState: text("delivery_state").notNull().default("QUEUED"),
+  suppressionReason: text("suppression_reason"),
+  approvedByUserId: text("approved_by_user_id"),
+  occurredAt: timestamp("occurred_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });

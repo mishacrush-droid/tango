@@ -26,6 +26,12 @@ const BILINGUAL_ROUTE_PAIRS: ReadonlyArray<{
     changeFrequency: "monthly",
   },
   {
+    fr: "/cgu",
+    en: "/en/terms",
+    priority: 0.4,
+    changeFrequency: "monthly",
+  },
+  {
     fr: "/confidentialite",
     en: "/en/privacy",
     priority: 0.4,

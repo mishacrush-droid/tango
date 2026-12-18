@@ -52,6 +52,7 @@ export async function resetAndSeedDemoDatabase(
 ): Promise<SeededDemoResult> {
   // Truncate all Stage 2 + Stage 1 tables cleanly in FK-safe order
   const tables = [
+    "lemonway_emulator_records",
     "ordinary_invoices",
     "reconciliation_matches",
     "reconciliation_runs",
@@ -161,7 +162,7 @@ export async function resetAndSeedDemoDatabase(
       ('kyc_demo_julien', ${DEMO_PERSONAS.freelancerSecondary.id}, 'simulated', 'sim_acct_julien02', 'VERIFIED', '[]'::jsonb, '[]'::jsonb, TRUE, TRUE, FALSE, NOW())
   `);
 
-  // 2. Create Clients covering NEW, PROVEN, and injectable TRUSTED tiers
+  // 2. Create Clients covering NEW, PROVEN, and TRUSTED history badges (flat 4.9% HT applies to all)
   const clientNew = await service.createOrUpdateClient({
     freelancerId: DEMO_PERSONAS.freelancerPrimary.id,
     name: "Antoine Mercier",
@@ -179,7 +180,7 @@ export async function resetAndSeedDemoDatabase(
     email: "sophie.delacroix@kinetix-health.fr",
     cleanCompletedCount: 1,
     injectedTrustedTier: false,
-    notes: "Relation prouvée (1 séquestre terminé sans litige — tarif 2,9 %).",
+    notes: "Relation prouvée (1 séquestre terminé sans litige — tarif fixe 4,9 % HT).",
   });
 
   const clientTrusted = await service.createOrUpdateClient({
@@ -189,7 +190,7 @@ export async function resetAndSeedDemoDatabase(
     email: "marc.valery@valery-arch.fr",
     cleanCompletedCount: 4,
     injectedTrustedTier: true,
-    notes: "Client récurrent (palier Trusted 1,9 % injecté pour démonstration).",
+    notes: "Client récurrent vérifié (badge d'historique uniquement — tarif fixe 4,9 % HT).",
   });
 
   const clientSecondary = await service.createOrUpdateClient({
@@ -661,7 +662,7 @@ export async function resetAndSeedDemoDatabase(
     title: "Refonte Signalétique Hall d'Entrée — Valéry Architecture",
     description: "Conception graphique de la signalétique directionnelle.",
     deliverableScope: "Planches vectorielles cotées.",
-    totalAmountCents: 95_000, // €950.00 -> Free tier (€0 fee)
+    totalAmountCents: 95_000, // €950.00 -> Flat 4.9% HT per milestone (no free tier)
     fundingMode: "FULL_AMOUNT",
     feeBearer: "FREELANCER",
     milestones: [

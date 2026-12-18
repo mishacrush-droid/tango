@@ -1,8 +1,12 @@
 import crypto from "node:crypto";
-import type {
-  FeeBearer,
-  ReconciliationExceptionSeverity,
-  RelationshipTier,
+import {
+  DEFAULT_VAT_RATE_BPS,
+  FLAT_RATE_CARD_VERSION,
+  splitFeeByBearer,
+  type FeeBearer,
+  type MilestoneTranchePricingResult,
+  type ReconciliationExceptionSeverity,
+  type RelationshipTier,
 } from "@tango/domain";
 import type { LedgerEntryDirection, NormalBalanceSide } from "./index";
 
@@ -12,6 +16,7 @@ export const MAX_SAFE_PLATFORM_AMOUNT_CENTS = 100_000_000;
 export type ProductionLedgerAccountCode =
   | "PSP_SAFEGUARDED_PRINCIPAL_HOLD"
   | "SEQUESTRE_PRINCIPAL_LIABILITY"
+  | "DEFERRED_CLIENT_FEE_LIABILITY"
   | "PSP_PAYOUT_IN_TRANSIT"
   | "PSP_REFUND_IN_TRANSIT"
   | "TANGO_FEE_RECEIVABLE"
@@ -49,6 +54,15 @@ export const CHART_V2_PRODUCTION_ACCOUNTS: Readonly<
     chartVersion: "CHART_V2_PRODUCTION_DRAFT",
     nameFr: "Engagement sur principal en séquestre",
     nameEn: "Séquestre Principal Liability",
+    normalSide: "CREDIT",
+    currency: "EUR",
+    requiresFinanceSignOff: true,
+  },
+  DEFERRED_CLIENT_FEE_LIABILITY: {
+    code: "DEFERRED_CLIENT_FEE_LIABILITY",
+    chartVersion: "CHART_V2_PRODUCTION_DRAFT",
+    nameFr: "Commissions client perçues d'avance (non acquises avant libération)",
+    nameEn: "Deferred Client Fee Liability (Unearned Until Release)",
     normalSide: "CREDIT",
     currency: "EUR",
     requiresFinanceSignOff: true,
@@ -170,6 +184,7 @@ export function validateProductionBalancedJournalLines(
   let totalDebit = 0;
   let totalCredit = 0;
   const feeAccounts = new Set<ProductionLedgerAccountCode>([
+    "DEFERRED_CLIENT_FEE_LIABILITY",
     "TANGO_FEE_RECEIVABLE",
     "TANGO_FEE_REVENUE_HT",
     "FR_VAT_COLLECTED_PAYABLE",
@@ -212,19 +227,25 @@ export interface ImmutableFeeQuoteSpec {
   vatRateBps: number;
   vatCents: number;
   feeTtcCents: number;
+  clientFeeShareHtCents: number;
+  clientVatShareCents: number;
   clientFeeShareTtcCents: number;
+  freelancerFeeShareHtCents: number;
+  freelancerVatShareCents: number;
   freelancerFeeShareTtcCents: number;
   grossClientChargeCents: number;
   netFreelancerSettlementCents: number;
+  tranches?: MilestoneTranchePricingResult[];
   feeCollectionEnabled: boolean;
 }
 
 /**
- * Builds an immutable fee quote snapshot.
+ * Builds an immutable fee quote snapshot under RC-FLAT-490-HT-V1.
  * While `feeCollectionEnabled === false` (until D-FEE-001 is approved), actual collected
  * fee/VAT/client gross/freelancer deduction remain exact principal-only (`0` collected).
  * When `feeCollectionEnabled === true` (in Finance vector verification tests or post-D-FEE-001),
- * computes exact HT, 20% VAT, client/freelancer shares, gross charge, and net payout.
+ * computes exact HT, VAT (default 20%), client/freelancer HT/VAT/TTC shares, gross charge,
+ * and net payout. Revenue itself is recognized only upon milestone release.
  */
 export function buildImmutableFeeQuoteSnapshot(params: {
   principalBaseCents: number;
@@ -234,13 +255,20 @@ export function buildImmutableFeeQuoteSnapshot(params: {
   feeBearer: FeeBearer;
   feeCollectionEnabled: boolean;
   vatRateBps?: number;
+  /** Optional pre-summed VAT cents across multiple milestone tranches (avoids rounding drift). */
+  estimatedVatCents?: number;
+  clientFeeHtCents?: number;
+  clientVatCents?: number;
+  freelancerFeeHtCents?: number;
+  freelancerVatCents?: number;
+  tranches?: MilestoneTranchePricingResult[];
   rateCardVersion?: string;
 }): ImmutableFeeQuoteSpec {
   assertSafeMonetaryCents(params.principalBaseCents, "principalBaseCents");
   assertSafeMonetaryCents(params.estimatedFeeHtCents, "estimatedFeeHtCents");
 
-  const rateCardVersion = params.rateCardVersion ?? "RC-STAGE2-PROVISIONAL-V1";
-  const vatRateBps = params.vatRateBps ?? 2_000; // 20% French standard VAT
+  const rateCardVersion = params.rateCardVersion ?? FLAT_RATE_CARD_VERSION;
+  const vatRateBps = params.vatRateBps ?? DEFAULT_VAT_RATE_BPS;
 
   if (!params.feeCollectionEnabled || params.estimatedFeeHtCents === 0) {
     return {
@@ -253,29 +281,48 @@ export function buildImmutableFeeQuoteSnapshot(params: {
       vatRateBps,
       vatCents: 0,
       feeTtcCents: 0,
+      clientFeeShareHtCents: 0,
+      clientVatShareCents: 0,
       clientFeeShareTtcCents: 0,
+      freelancerFeeShareHtCents: 0,
+      freelancerVatShareCents: 0,
       freelancerFeeShareTtcCents: 0,
       grossClientChargeCents: params.principalBaseCents,
       netFreelancerSettlementCents: params.principalBaseCents,
+      ...(params.tranches ? { tranches: params.tranches } : {}),
       feeCollectionEnabled: false,
     };
   }
 
   const feeHtCents = params.estimatedFeeHtCents;
-  const vatCents = Math.round((feeHtCents * vatRateBps) / 10_000);
+  const vatCents =
+    params.estimatedVatCents ?? Math.round((feeHtCents * vatRateBps) / 10_000);
+  assertSafeMonetaryCents(vatCents, "vatCents");
   const feeTtcCents = feeHtCents + vatCents;
 
-  let freelancerFeeShareTtcCents = 0;
-  let clientFeeShareTtcCents = 0;
+  const hasExplicitSplit =
+    params.clientFeeHtCents !== undefined &&
+    params.clientVatCents !== undefined &&
+    params.freelancerFeeHtCents !== undefined &&
+    params.freelancerVatCents !== undefined;
 
-  if (params.feeBearer === "FREELANCER") {
-    freelancerFeeShareTtcCents = feeTtcCents;
-  } else if (params.feeBearer === "CLIENT") {
-    clientFeeShareTtcCents = feeTtcCents;
-  } else {
-    // Odd-cent deterministic rule: floor to freelancer, remainder (+1 cent if odd) to client
-    freelancerFeeShareTtcCents = Math.floor(feeTtcCents / 2);
-    clientFeeShareTtcCents = feeTtcCents - freelancerFeeShareTtcCents;
+  const split = hasExplicitSplit
+    ? {
+        clientFeeHtCents: params.clientFeeHtCents!,
+        clientVatCents: params.clientVatCents!,
+        clientFeeTtcCents: params.clientFeeHtCents! + params.clientVatCents!,
+        freelancerFeeHtCents: params.freelancerFeeHtCents!,
+        freelancerVatCents: params.freelancerVatCents!,
+        freelancerFeeTtcCents:
+          params.freelancerFeeHtCents! + params.freelancerVatCents!,
+      }
+    : splitFeeByBearer(feeHtCents, vatCents, params.feeBearer);
+
+  if (split.clientFeeHtCents + split.freelancerFeeHtCents !== feeHtCents) {
+    throw new Error("Fee split HT shares must sum strictly to feeHtCents");
+  }
+  if (split.clientVatCents + split.freelancerVatCents !== vatCents) {
+    throw new Error("Fee split VAT shares must sum strictly to vatCents");
   }
 
   return {
@@ -288,20 +335,29 @@ export function buildImmutableFeeQuoteSnapshot(params: {
     vatRateBps,
     vatCents,
     feeTtcCents,
-    clientFeeShareTtcCents,
-    freelancerFeeShareTtcCents,
-    grossClientChargeCents: params.principalBaseCents + clientFeeShareTtcCents,
+    clientFeeShareHtCents: split.clientFeeHtCents,
+    clientVatShareCents: split.clientVatCents,
+    clientFeeShareTtcCents: split.clientFeeTtcCents,
+    freelancerFeeShareHtCents: split.freelancerFeeHtCents,
+    freelancerVatShareCents: split.freelancerVatCents,
+    freelancerFeeShareTtcCents: split.freelancerFeeTtcCents,
+    grossClientChargeCents: params.principalBaseCents + split.clientFeeTtcCents,
     netFreelancerSettlementCents:
-      params.principalBaseCents - freelancerFeeShareTtcCents,
+      params.principalBaseCents - split.freelancerFeeTtcCents,
+    ...(params.tranches ? { tranches: params.tranches } : {}),
     feeCollectionEnabled: true,
   };
 }
 
 /**
- * Builds multi-line CHART_V2 funding journal lines (supporting principal-only and client-paid/split fee collection).
+ * Builds multi-line CHART_V2 funding journal lines.
+ * Because Tango's commission is earned strictly upon milestone release, any upfront
+ * client-borne fee share is held in `DEFERRED_CLIENT_FEE_LIABILITY` (zero revenue or VAT
+ * is recognized at funding).
  */
 export function buildProductionFundingJournalLines(params: {
   securedPrincipalCents: number;
+  clientFeeTtcCents?: number;
   clientFeeHtCents?: number;
   clientVatCents?: number;
   observedPspFeeCents?: number;
@@ -309,7 +365,12 @@ export function buildProductionFundingJournalLines(params: {
 }): ProductionJournalLineInput[] {
   const clientFeeHt = params.clientFeeHtCents ?? 0;
   const clientVat = params.clientVatCents ?? 0;
-  const grossReceived = params.securedPrincipalCents + clientFeeHt + clientVat;
+  const deferredClientFeeTtc =
+    params.clientFeeTtcCents ?? clientFeeHt + clientVat;
+  assertSafeMonetaryCents(params.securedPrincipalCents, "securedPrincipalCents");
+  assertSafeMonetaryCents(deferredClientFeeTtc, "deferredClientFeeTtc");
+
+  const grossReceived = params.securedPrincipalCents + deferredClientFeeTtc;
 
   const lines: ProductionJournalLineInput[] = [
     {
@@ -324,22 +385,16 @@ export function buildProductionFundingJournalLines(params: {
     },
   ];
 
-  if (clientFeeHt > 0) {
+  if (deferredClientFeeTtc > 0) {
     lines.push({
-      accountCode: "TANGO_FEE_REVENUE_HT",
+      accountCode: "DEFERRED_CLIENT_FEE_LIABILITY",
       direction: "CREDIT",
-      amountCents: clientFeeHt,
-    });
-  }
-  if (clientVat > 0) {
-    lines.push({
-      accountCode: "FR_VAT_COLLECTED_PAYABLE",
-      direction: "CREDIT",
-      amountCents: clientVat,
+      amountCents: deferredClientFeeTtc,
     });
   }
   if ((params.observedPspFeeCents ?? 0) > 0) {
     const pspFee = params.observedPspFeeCents ?? 0;
+    assertSafeMonetaryCents(pspFee, "observedPspFeeCents");
     lines.push(
       {
         accountCode: "PSP_PROCESSING_FEE_EXPENSE",
@@ -361,17 +416,37 @@ export function buildProductionFundingJournalLines(params: {
 }
 
 /**
- * Builds multi-line CHART_V2 release journal lines (supporting principal-only and freelancer-borne fee deduction).
+ * Builds multi-line CHART_V2 milestone-release journal lines.
+ * Recognizes both the deferred client fee share (if any) and the deducted freelancer
+ * fee share (if any) into `TANGO_FEE_REVENUE_HT` and `FR_VAT_COLLECTED_PAYABLE`
+ * strictly at milestone release.
  */
 export function buildProductionReleaseJournalLines(params: {
   releasedPrincipalCents: number;
+  clientFeeHtCents?: number;
+  clientVatCents?: number;
   freelancerFeeHtCents?: number;
   freelancerVatCents?: number;
   feeCollectionApproved?: boolean;
 }): ProductionJournalLineInput[] {
-  const feeHt = params.freelancerFeeHtCents ?? 0;
-  const vat = params.freelancerVatCents ?? 0;
-  const netPayout = params.releasedPrincipalCents - feeHt - vat;
+  const clientFeeHt = params.clientFeeHtCents ?? 0;
+  const clientVat = params.clientVatCents ?? 0;
+  const freelancerFeeHt = params.freelancerFeeHtCents ?? 0;
+  const freelancerVat = params.freelancerVatCents ?? 0;
+
+  assertSafeMonetaryCents(params.releasedPrincipalCents, "releasedPrincipalCents");
+  assertSafeMonetaryCents(clientFeeHt, "clientFeeHtCents");
+  assertSafeMonetaryCents(clientVat, "clientVatCents");
+  assertSafeMonetaryCents(freelancerFeeHt, "freelancerFeeHtCents");
+  assertSafeMonetaryCents(freelancerVat, "freelancerVatCents");
+
+  const clientFeeTtc = clientFeeHt + clientVat;
+  const freelancerFeeTtc = freelancerFeeHt + freelancerVat;
+  const totalFeeHt = clientFeeHt + freelancerFeeHt;
+  const totalVat = clientVat + freelancerVat;
+  const totalFeeTtc = totalFeeHt + totalVat;
+
+  const netPayout = params.releasedPrincipalCents - freelancerFeeTtc;
   if (netPayout <= 0) {
     throw new Error("Net freelancer payout after fee/VAT must be positive");
   }
@@ -389,34 +464,121 @@ export function buildProductionReleaseJournalLines(params: {
     },
   ];
 
-  if (feeHt + vat > 0) {
-    // Fee retained from safeguarded hold into settlement clearing & revenue/VAT
+  if (clientFeeTtc > 0) {
+    lines.push({
+      accountCode: "DEFERRED_CLIENT_FEE_LIABILITY",
+      direction: "DEBIT",
+      amountCents: clientFeeTtc,
+    });
+  }
+
+  if (totalFeeTtc > 0) {
     lines.push(
       {
         accountCode: "PSP_SAFEGUARDED_PRINCIPAL_HOLD",
         direction: "CREDIT",
-        amountCents: feeHt + vat,
+        amountCents: totalFeeTtc,
       },
       {
         accountCode: "TANGO_FEE_RECEIVABLE",
         direction: "DEBIT",
-        amountCents: feeHt + vat,
+        amountCents: totalFeeTtc,
       }
     );
-    if (feeHt > 0) {
+    if (totalFeeHt > 0) {
       lines.push({
         accountCode: "TANGO_FEE_REVENUE_HT",
         direction: "CREDIT",
-        amountCents: feeHt,
+        amountCents: totalFeeHt,
       });
     }
-    if (vat > 0) {
+    if (totalVat > 0) {
       lines.push({
         accountCode: "FR_VAT_COLLECTED_PAYABLE",
         direction: "CREDIT",
-        amountCents: vat,
+        amountCents: totalVat,
       });
     }
+  }
+
+  validateProductionBalancedJournalLines(lines, {
+    feeCollectionApproved: params.feeCollectionApproved,
+  });
+  return lines;
+}
+
+/**
+ * Builds multi-line CHART_V2 milestone-refund journal lines.
+ * Tango refunds 100% of principal + any unearned client fee (`DEFERRED_CLIENT_FEE_LIABILITY`)
+ * minus the actual non-refundable PSP commission across all fee-bearer modes.
+ * Zero fee revenue or VAT is recognized on a refunded milestone.
+ */
+export function buildProductionRefundJournalLines(params: {
+  refundedPrincipalCents: number;
+  refundedClientFeeTtcCents?: number;
+  nonRefundablePspFeeCents?: number;
+  feeCollectionApproved?: boolean;
+}): ProductionJournalLineInput[] {
+  const refundedPrincipal = params.refundedPrincipalCents;
+  const refundedClientFeeTtc = params.refundedClientFeeTtcCents ?? 0;
+  const nonRefundablePspFee = params.nonRefundablePspFeeCents ?? 0;
+
+  assertSafeMonetaryCents(refundedPrincipal, "refundedPrincipalCents");
+  assertSafeMonetaryCents(refundedClientFeeTtc, "refundedClientFeeTtcCents");
+  assertSafeMonetaryCents(nonRefundablePspFee, "nonRefundablePspFeeCents");
+
+  const grossFunded = refundedPrincipal + refundedClientFeeTtc;
+  if (grossFunded <= 0) {
+    throw new Error("Gross refunded amount must be strictly positive");
+  }
+  if (nonRefundablePspFee > grossFunded) {
+    throw new Error(
+      `nonRefundablePspFeeCents (${nonRefundablePspFee}) cannot exceed gross funded amount (${grossFunded})`
+    );
+  }
+
+  const netClientRefund = grossFunded - nonRefundablePspFee;
+  const lines: ProductionJournalLineInput[] = [];
+
+  if (refundedPrincipal > 0) {
+    lines.push({
+      accountCode: "SEQUESTRE_PRINCIPAL_LIABILITY",
+      direction: "DEBIT",
+      amountCents: refundedPrincipal,
+    });
+  }
+  if (refundedClientFeeTtc > 0) {
+    lines.push({
+      accountCode: "DEFERRED_CLIENT_FEE_LIABILITY",
+      direction: "DEBIT",
+      amountCents: refundedClientFeeTtc,
+    });
+  }
+  if (netClientRefund > 0) {
+    lines.push({
+      accountCode: "PSP_SAFEGUARDED_PRINCIPAL_HOLD",
+      direction: "CREDIT",
+      amountCents: netClientRefund,
+    });
+  }
+  if (nonRefundablePspFee > 0) {
+    lines.push(
+      {
+        accountCode: "PSP_SAFEGUARDED_PRINCIPAL_HOLD",
+        direction: "CREDIT",
+        amountCents: nonRefundablePspFee,
+      },
+      {
+        accountCode: "PSP_SETTLEMENT_CLEARING",
+        direction: "DEBIT",
+        amountCents: nonRefundablePspFee,
+      },
+      {
+        accountCode: "PSP_PROCESSING_FEE_EXPENSE",
+        direction: "CREDIT",
+        amountCents: nonRefundablePspFee,
+      }
+    );
   }
 
   validateProductionBalancedJournalLines(lines, {

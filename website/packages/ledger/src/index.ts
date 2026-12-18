@@ -1,4 +1,10 @@
 import crypto from "node:crypto";
+import {
+  CHART_V2_PRODUCTION_ACCOUNTS,
+  validateProductionBalancedJournalLines,
+  type ProductionJournalLineInput,
+  type ProductionLedgerAccountCode,
+} from "./stage2-production-ledger";
 
 export type LedgerAccountCode =
   | "PSP_SAFEGUARDED_FUNDS_CONTROL"
@@ -242,6 +248,9 @@ export function computeDerivedLedgerBalances(
   let controlCredits = 0;
   let obligationDebits = 0;
   let obligationCredits = 0;
+  let allJournalDebits = 0;
+  let allJournalCredits = 0;
+  let hasChartV2Entries = false;
 
   let cumulativeFundedCents = 0;
   let releasedPrincipalCents = 0;
@@ -253,23 +262,67 @@ export function computeDerivedLedgerBalances(
   }
 
   for (const tx of transactions) {
-    validateBalancedJournalLines(tx.entries);
+    const isV2Tx = tx.entries.some(
+      (e) =>
+        !CHART_OF_ACCOUNTS[e.accountCode as LedgerAccountCode] &&
+        Boolean(
+          CHART_V2_PRODUCTION_ACCOUNTS[
+            e.accountCode as ProductionLedgerAccountCode
+          ]
+        )
+    );
+
+    if (isV2Tx) {
+      hasChartV2Entries = true;
+      validateProductionBalancedJournalLines(
+        tx.entries as unknown as readonly ProductionJournalLineInput[],
+        { feeCollectionApproved: true }
+      );
+    } else {
+      validateBalancedJournalLines(tx.entries);
+    }
 
     let txPrincipalAmount = 0;
     for (const entry of tx.entries) {
-      if (entry.accountCode === "PSP_SAFEGUARDED_FUNDS_CONTROL") {
+      if (entry.direction === "DEBIT") {
+        allJournalDebits += entry.amountCents;
+      } else {
+        allJournalCredits += entry.amountCents;
+      }
+
+      const code = entry.accountCode as
+        | LedgerAccountCode
+        | ProductionLedgerAccountCode;
+
+      if (
+        code === "PSP_SAFEGUARDED_FUNDS_CONTROL" ||
+        code === "PSP_SAFEGUARDED_PRINCIPAL_HOLD"
+      ) {
         if (entry.direction === "DEBIT") {
           controlDebits += entry.amountCents;
-          txPrincipalAmount += entry.amountCents;
+          if (!isV2Tx) {
+            txPrincipalAmount += entry.amountCents;
+          }
         } else {
           controlCredits += entry.amountCents;
-          txPrincipalAmount += entry.amountCents;
+          if (!isV2Tx) {
+            txPrincipalAmount += entry.amountCents;
+          }
         }
-      } else if (entry.accountCode === "SEQUESTRE_PRINCIPAL_OBLIGATION") {
+      } else if (
+        code === "SEQUESTRE_PRINCIPAL_OBLIGATION" ||
+        code === "SEQUESTRE_PRINCIPAL_LIABILITY"
+      ) {
         if (entry.direction === "DEBIT") {
           obligationDebits += entry.amountCents;
+          if (isV2Tx) {
+            txPrincipalAmount += entry.amountCents;
+          }
         } else {
           obligationCredits += entry.amountCents;
+          if (isV2Tx) {
+            txPrincipalAmount += entry.amountCents;
+          }
         }
       }
     }
@@ -301,14 +354,17 @@ export function computeDerivedLedgerBalances(
   // Credit-normal account balance = Credits - Debits
   const sequestreObligationCents = obligationCredits - obligationDebits;
 
-  const totalDebits = controlDebits + obligationDebits;
-  const totalCredits = controlCredits + obligationCredits;
-  const isBalanced =
-    totalDebits === totalCredits &&
-    pspSafeguardedControlCents === sequestreObligationCents &&
-    pspSafeguardedControlCents >= 0;
+  const isBalanced = hasChartV2Entries
+    ? allJournalDebits === allJournalCredits &&
+      sequestreObligationCents >= 0 &&
+      pspSafeguardedControlCents >= sequestreObligationCents
+    : allJournalDebits === allJournalCredits &&
+      pspSafeguardedControlCents === sequestreObligationCents &&
+      pspSafeguardedControlCents >= 0;
 
-  const securedPrincipalCents = pspSafeguardedControlCents;
+  const securedPrincipalCents = hasChartV2Entries
+    ? sequestreObligationCents
+    : pspSafeguardedControlCents;
 
   // Releasable principal: secured principal on approved milestones whose release has not yet been confirmed
   const releasablePrincipalCents = milestones.reduce((acc, m) => {

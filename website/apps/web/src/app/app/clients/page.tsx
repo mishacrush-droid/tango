@@ -51,16 +51,16 @@ export default async function ClientsPage() {
         <div className="border-b border-[#1F2440]/15 pb-5">
           <span className="font-mono text-xs uppercase tracking-widest text-[#E85D3D]">
             {isFr
-              ? "Relations Clients & Historique de Confiance"
-              : "Direct Clients & Relationship Trust Tiers"}
+              ? "Relations Clients & Historique de Missions"
+              : "Direct Clients & Relationship History"}
           </span>
           <h1 className="font-editorial text-3xl sm:text-4xl mt-1 text-[#1F2440]">
             {isFr ? "Vos clients directs" : "Your direct clients"}
           </h1>
           <p className="text-xs sm:text-sm text-[#6B7290] mt-1">
             {isFr
-              ? "La progression tarifaire récompense vos relations durables : 4,9 % (NEW) → 2,9 % dès 1 séquestre sans litige (PROVEN) → 1,9 % plafonné à 990 € (TRUSTED)."
-              : "Trust tiers reward repeat direct work: 4.9% (NEW) → 2.9% after 1 clean completion (PROVEN) → 1.9% capped at €990 (TRUSTED)."}
+              ? "Suivez l'historique de vos missions sans litige. Tous les clients bénéficient de la même tarification unique : 4,9 % HT par jalon (min. 9 € HT) + TVA 20 %, sans abonnement."
+              : "Track clean completed missions per client. All clients share the same flat rate: 4.9% excl. VAT per milestone (min €9 excl. VAT) + 20% VAT, with zero subscription."}
           </p>
         </div>
         <ClientsManagerClient

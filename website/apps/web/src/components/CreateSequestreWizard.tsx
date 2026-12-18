@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
@@ -18,6 +19,7 @@ import {
 } from "@tango/ai";
 import {
   buildDefault304030Template,
+  calculateMinimumMilestonePrincipalCents,
   calculateProvisionalPricing,
   TrustTierService,
   type FeeBearer,
@@ -181,8 +183,14 @@ export function CreateSequestreWizard({
       })
     : "NEW";
 
+  const minMilestoneRequiredCents =
+    calculateMinimumMilestonePrincipalCents(feeBearer);
+  const hasBelowMinMilestone =
+    sumMatches && milestoneCentsList.some((c) => c < minMilestoneRequiredCents);
+
   const pricing = calculateProvisionalPricing({
     totalAgreementCents: totalAmountCents,
+    milestoneAmountsCents: sumMatches ? milestoneCentsList : undefined,
     relationshipTier,
     feeBearer,
     initialFundingBps: fundingMode === "ACOMPTE_30" ? 3000 : 10000,
@@ -621,32 +629,30 @@ export function CreateSequestreWizard({
         />
 
         {/* Scope-to-Séquestre Beta Assistant Bar */}
-        <div className="bg-white border border-[#1F2440]/20 rounded-sm p-4 space-y-4">
+        <div className="tango-bento-card p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <span className="w-8 h-8 rounded-sm bg-[#FAF6F0] border border-[#E0D7C9] text-[#E85D3D] inline-flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-3">
+              <span className="w-9 h-9 rounded-xl bg-[#635BFF]/10 border border-[#635BFF]/20 text-[#635BFF] inline-flex items-center justify-center shrink-0">
                 <Sparkles className="w-4 h-4" aria-hidden="true" />
               </span>
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-xs font-semibold uppercase tracking-wider text-[#1F2440]">
+                  <span className="font-mono text-xs font-semibold uppercase tracking-wider text-[#141833]">
                     {isFr
                       ? "Assistant Scope-to-Séquestre"
                       : "Scope-to-Séquestre Assistant"}
                   </span>
                   <StatusBadge
                     label={
-                      isFr
-                        ? "Bêta contrôlée · Déterministe"
-                        : "Controlled Beta · Deterministic"
+                      isFr ? "Inclus · Déterministe" : "Included · Deterministic"
                     }
-                    tone="warning"
+                    tone="info"
                   />
                 </div>
-                <p className="text-xs text-[#6B7290]">
+                <p className="text-xs text-[#5E6687]">
                   {isFr
-                    ? "Collez un brief ou devis brut : l'assistant extrait le budget et calcule un découpage 30/40/30 exact soumis à votre validation."
-                    : "Paste a raw client brief: extracts budget and computes an exact 30/40/30 schedule requiring your approval."}
+                    ? "Collez un brief : extrait le budget et calcule un découpage 30/40/30 exact."
+                    : "Paste a brief: extracts budget and computes an exact 30/40/30 schedule."}
                 </p>
               </div>
             </div>
@@ -654,9 +660,9 @@ export function CreateSequestreWizard({
             <button
               type="button"
               onClick={() => setShowScopeAssistant((v) => !v)}
-              className="tango-btn-press inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-mono uppercase tracking-wider border border-[#1F2440]/30 hover:border-[#1F2440] bg-[#FAF6F0] text-[#1F2440] rounded-sm"
+              className="tango-btn-press inline-flex items-center gap-1.5 px-4 py-2 text-xs font-mono uppercase tracking-wider border border-[#141833]/20 hover:border-[#141833] bg-[#FFF6ED] text-[#141833] rounded-full"
             >
-              <Wand2 className="w-3.5 h-3.5 text-[#E85D3D]" aria-hidden="true" />
+              <Wand2 className="w-3.5 h-3.5 text-[#FF5436]" aria-hidden="true" />
               <span>
                 {showScopeAssistant
                   ? isFr
@@ -694,7 +700,7 @@ export function CreateSequestreWizard({
                 rows={3}
                 value={briefText}
                 onChange={(e) => setBriefText(e.target.value)}
-                className="w-full px-3 py-2 bg-[#FAF6F0] border border-[#1F2440]/25 text-xs font-mono rounded-sm"
+                className="w-full px-3 py-2 bg-[#FAF6F0] border border-[#1F2440]/25 text-xs font-mono rounded-xl"
               />
 
               {scopeError && (
@@ -709,7 +715,7 @@ export function CreateSequestreWizard({
                 <button
                   type="button"
                   onClick={handleRunScopeExtraction}
-                  className="tango-btn-press px-4 py-2 bg-[#1F2440] hover:bg-[#E85D3D] text-[#FAF6F0] text-xs font-mono uppercase tracking-wider rounded-sm transition-colors"
+                  className="tango-btn-press px-4 py-2 bg-[#1F2440] hover:bg-[#E85D3D] text-[#FAF6F0] text-xs font-mono uppercase tracking-wider rounded-xl transition-colors"
                 >
                   {isFr
                     ? "Analyser & Calculer les jalons →"
@@ -723,7 +729,7 @@ export function CreateSequestreWizard({
               </div>
 
               {scopeProposal && (
-                <div className="p-4 bg-[#FAF6F0] border border-[#1F2440]/20 rounded-sm space-y-3">
+                <div className="p-4 bg-[#FAF6F0] border border-[#1F2440]/20 rounded-xl space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="space-y-0.5">
                       <div className="font-mono text-[11px] uppercase text-[#E85D3D] font-semibold">
@@ -745,7 +751,7 @@ export function CreateSequestreWizard({
                     <button
                       type="button"
                       onClick={handleApplyScopeProposal}
-                      className="tango-btn-press px-4 py-2 bg-[#E85D3D] hover:bg-[#d14c2d] text-[#FAF6F0] text-xs font-mono uppercase tracking-wider rounded-sm"
+                      className="tango-btn-press px-4 py-2 bg-[#E85D3D] hover:bg-[#d14c2d] text-[#FAF6F0] text-xs font-mono uppercase tracking-wider rounded-xl"
                     >
                       {isFr
                         ? "Appliquer au formulaire ✓"
@@ -758,7 +764,7 @@ export function CreateSequestreWizard({
                       {scopeProposal.evidenceSpans.map((span, idx) => (
                         <span
                           key={`${span.field}-${idx}`}
-                          className="px-2 py-0.5 bg-white border border-[#E0D7C9] rounded-sm text-[#1F2440]"
+                          className="px-2 py-0.5 bg-white border border-[#E0D7C9] rounded-xl text-[#1F2440]"
                         >
                           <strong>{span.field}:</strong> « {span.quote} »
                         </span>
@@ -792,7 +798,7 @@ export function CreateSequestreWizard({
           {/* Step 1: Client */}
           <div
             ref={step1Ref}
-            className="bg-white border border-[#1F2440]/20 p-6 rounded-sm space-y-4 shadow-sm"
+            className="tango-bento-card p-6 space-y-4"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -802,14 +808,22 @@ export function CreateSequestreWizard({
                 <h2 className="font-editorial text-2xl text-[#1F2440] mt-0.5">
                   {isFr
                     ? "Destinataire de l'accord"
-                    : "Counterparty & Trust Tier"}
+                    : "Counterparty & History"}
                 </h2>
               </div>
               <StatusBadge
                 label={
-                  isFr
-                    ? `Palier ${relationshipTier}`
-                    : `Tier ${relationshipTier}`
+                  relationshipTier === "TRUSTED"
+                    ? isFr
+                      ? "Récurrent vérifié"
+                      : "Verified repeat"
+                    : relationshipTier === "PROVEN"
+                      ? isFr
+                        ? "Historique prouvé"
+                        : "Proven history"
+                      : isFr
+                        ? "Nouveau client"
+                        : "New client"
                 }
                 tone={
                   relationshipTier === "TRUSTED"
@@ -835,7 +849,7 @@ export function CreateSequestreWizard({
                 data-testid="seq-client-select"
                 value={selectedClientId}
                 onChange={(e) => setSelectedClientId(e.target.value)}
-                className="w-full px-3.5 py-2.5 border border-[#1F2440]/30 text-sm bg-white rounded-sm"
+                className="w-full px-3.5 py-2.5 border border-[#1F2440]/30 text-sm bg-white rounded-xl"
               >
                 {clientOptions.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -851,7 +865,7 @@ export function CreateSequestreWizard({
             </div>
 
             {selectedClient && selectedClientId !== "NEW_INLINE" && (
-              <div className="p-3 bg-[#FAF6F0] border border-[#E0D7C9] rounded-sm flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="p-3 bg-[#FAF6F0] border border-[#E0D7C9] rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="text-[#6B7290]">
                   {isFr ? "Signataire :" : "Signatory:"}{" "}
                   <strong className="text-[#1F2440]">
@@ -881,7 +895,7 @@ export function CreateSequestreWizard({
                     value={newClientName}
                     onChange={(e) => setNewClientName(e.target.value)}
                     placeholder="Antoine Mercier"
-                    className="w-full px-3 py-2 border border-[#1F2440]/30 text-sm rounded-sm"
+                    className="w-full px-3 py-2 border border-[#1F2440]/30 text-sm rounded-xl"
                   />
                 </div>
                 <div>
@@ -895,7 +909,7 @@ export function CreateSequestreWizard({
                     value={newClientCompany}
                     onChange={(e) => setNewClientCompany(e.target.value)}
                     placeholder="Maison Lumière SAS"
-                    className="w-full px-3 py-2 border border-[#1F2440]/30 text-sm rounded-sm"
+                    className="w-full px-3 py-2 border border-[#1F2440]/30 text-sm rounded-xl"
                   />
                 </div>
                 <div>
@@ -909,7 +923,7 @@ export function CreateSequestreWizard({
                     value={newClientEmail}
                     onChange={(e) => setNewClientEmail(e.target.value)}
                     placeholder="email@client.fr"
-                    className="w-full px-3 py-2 border border-[#1F2440]/30 text-sm rounded-sm"
+                    className="w-full px-3 py-2 border border-[#1F2440]/30 text-sm rounded-xl"
                   />
                 </div>
               </div>
@@ -919,7 +933,7 @@ export function CreateSequestreWizard({
           {/* Step 2: Scope & Funding Mode */}
           <div
             ref={step2Ref}
-            className="bg-white border border-[#1F2440]/20 p-6 rounded-sm space-y-4 shadow-sm"
+            className="tango-bento-card p-6 space-y-4"
           >
             <div>
               <div className="font-mono text-xs uppercase tracking-widest text-[#E85D3D]">
@@ -948,7 +962,7 @@ export function CreateSequestreWizard({
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="w-full px-3.5 py-2 border border-[#1F2440]/30 text-sm rounded-sm"
+                className="w-full px-3.5 py-2 border border-[#1F2440]/30 text-sm rounded-xl"
               />
             </div>
 
@@ -967,7 +981,7 @@ export function CreateSequestreWizard({
                   rows={3}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  className="w-full px-3 py-2 border border-[#1F2440]/30 text-sm rounded-sm"
+                  className="w-full px-3 py-2 border border-[#1F2440]/30 text-sm rounded-xl"
                 />
               </div>
 
@@ -987,7 +1001,7 @@ export function CreateSequestreWizard({
                   rows={3}
                   value={deliverableScope}
                   onChange={(e) => setDeliverableScope(e.target.value)}
-                  className="w-full px-3 py-2 border border-[#1F2440]/30 text-sm rounded-sm"
+                  className="w-full px-3 py-2 border border-[#1F2440]/30 text-sm rounded-xl"
                 />
               </div>
             </div>
@@ -1009,7 +1023,7 @@ export function CreateSequestreWizard({
                   step="0.01"
                   value={totalAmountInput}
                   onChange={(e) => handleTotalAmountChange(e.target.value)}
-                  className="w-full px-3 py-2 border border-[#1F2440]/30 font-mono tabular-nums text-sm rounded-sm"
+                  className="w-full px-3 py-2 border border-[#1F2440]/30 font-mono tabular-nums text-sm rounded-xl"
                 />
               </div>
 
@@ -1027,7 +1041,7 @@ export function CreateSequestreWizard({
                   onChange={(e) =>
                     setFundingMode(e.target.value as FundingMode)
                   }
-                  className="w-full px-3 py-2 border border-[#1F2440]/30 text-sm bg-white rounded-sm"
+                  className="w-full px-3 py-2 border border-[#1F2440]/30 text-sm bg-white rounded-xl"
                 >
                   <option value="ACOMPTE_30">
                     {isFr
@@ -1056,7 +1070,7 @@ export function CreateSequestreWizard({
                   data-testid="seq-fee-bearer"
                   value={feeBearer}
                   onChange={(e) => setFeeBearer(e.target.value as FeeBearer)}
-                  className="w-full px-3 py-2 border border-[#1F2440]/30 text-sm bg-white rounded-sm"
+                  className="w-full px-3 py-2 border border-[#1F2440]/30 text-sm bg-white rounded-xl"
                 >
                   <option value="SPLIT_50_50">
                     {isFr ? "Partagé 50 / 50" : "Split 50 / 50"}
@@ -1071,7 +1085,7 @@ export function CreateSequestreWizard({
           {/* Step 3: Milestones & 1-Click Presets */}
           <div
             ref={step3Ref}
-            className="bg-white border border-[#1F2440]/20 p-6 rounded-sm space-y-5 shadow-sm"
+            className="tango-bento-card p-6 space-y-5"
           >
             <div className="space-y-3">
               <div>
@@ -1093,7 +1107,7 @@ export function CreateSequestreWizard({
                   type="button"
                   data-testid="apply-304030-btn"
                   onClick={() => applyPreset("30_40_30")}
-                  className={`tango-btn-press p-2.5 text-left border rounded-sm transition-colors ${
+                  className={`tango-btn-press p-2.5 text-left border rounded-xl transition-colors ${
                     activePreset === "30_40_30"
                       ? "bg-[#1F2440] text-[#FAF6F0] border-[#1F2440]"
                       : "bg-[#FAF6F0] text-[#1F2440] border-[#1F2440]/20 hover:border-[#1F2440]"
@@ -1117,7 +1131,7 @@ export function CreateSequestreWizard({
                   type="button"
                   data-testid="apply-5050-btn"
                   onClick={() => applyPreset("50_50")}
-                  className={`tango-btn-press p-2.5 text-left border rounded-sm transition-colors ${
+                  className={`tango-btn-press p-2.5 text-left border rounded-xl transition-colors ${
                     activePreset === "50_50"
                       ? "bg-[#1F2440] text-[#FAF6F0] border-[#1F2440]"
                       : "bg-[#FAF6F0] text-[#1F2440] border-[#1F2440]/20 hover:border-[#1F2440]"
@@ -1141,7 +1155,7 @@ export function CreateSequestreWizard({
                   type="button"
                   data-testid="apply-403030-btn"
                   onClick={() => applyPreset("40_30_30")}
-                  className={`tango-btn-press p-2.5 text-left border rounded-sm transition-colors ${
+                  className={`tango-btn-press p-2.5 text-left border rounded-xl transition-colors ${
                     activePreset === "40_30_30"
                       ? "bg-[#1F2440] text-[#FAF6F0] border-[#1F2440]"
                       : "bg-[#FAF6F0] text-[#1F2440] border-[#1F2440]/20 hover:border-[#1F2440]"
@@ -1165,7 +1179,7 @@ export function CreateSequestreWizard({
                   type="button"
                   data-testid="apply-single-milestone-btn"
                   onClick={() => applyPreset("100")}
-                  className={`tango-btn-press p-2.5 text-left border rounded-sm transition-colors ${
+                  className={`tango-btn-press p-2.5 text-left border rounded-xl transition-colors ${
                     activePreset === "100"
                       ? "bg-[#1F2440] text-[#FAF6F0] border-[#1F2440]"
                       : "bg-[#FAF6F0] text-[#1F2440] border-[#1F2440]/20 hover:border-[#1F2440]"
@@ -1189,7 +1203,7 @@ export function CreateSequestreWizard({
 
             {/* Real-Time Sum Equilibrium Bar */}
             <div
-              className={`p-3.5 rounded-sm border space-y-2 ${
+              className={`p-3.5 rounded-xl border space-y-2 ${
                 sumMatches
                   ? "bg-emerald-950/[0.06] border-emerald-700/35"
                   : "bg-[#F2B880]/20 border-[#E85D3D]/50"
@@ -1236,7 +1250,7 @@ export function CreateSequestreWizard({
                     <button
                       type="button"
                       onClick={handleAutoBalanceLastMilestone}
-                      className="tango-btn-press inline-flex items-center gap-1 px-2.5 py-1 bg-[#1F2440] hover:bg-[#E85D3D] text-[#FAF6F0] rounded-sm text-[11px] uppercase"
+                      className="tango-btn-press inline-flex items-center gap-1 px-2.5 py-1 bg-[#1F2440] hover:bg-[#E85D3D] text-[#FAF6F0] rounded-xl text-[11px] uppercase"
                     >
                       <Scale className="w-3 h-3" aria-hidden="true" />
                       <span>
@@ -1281,11 +1295,11 @@ export function CreateSequestreWizard({
                 return (
                   <div
                     key={idx}
-                    className="p-4 bg-[#FAF6F0] border border-[#1F2440]/15 rounded-sm space-y-3"
+                    className="p-4 bg-[#FAF6F0] border border-[#1F2440]/15 rounded-xl space-y-3"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <span className="font-mono tabular-nums text-xs font-bold uppercase px-2 py-0.5 bg-[#1F2440] text-[#FAF6F0] rounded-sm">
+                        <span className="font-mono tabular-nums text-xs font-bold uppercase px-2 py-0.5 bg-[#1F2440] text-[#FAF6F0] rounded-xl">
                           {isFr ? `Jalon #${idx + 1}` : `Milestone #${idx + 1}`}
                         </span>
                         <span className="font-mono tabular-nums text-xs text-[#6B7290]">
@@ -1328,7 +1342,7 @@ export function CreateSequestreWizard({
                             copy[idx] = { ...ms, label: e.target.value };
                             setMilestones(copy);
                           }}
-                          className="w-full px-3 py-1.5 bg-white border border-[#1F2440]/30 text-sm rounded-sm"
+                          className="w-full px-3 py-1.5 bg-white border border-[#1F2440]/30 text-sm rounded-xl"
                         />
                       </div>
                       <div>
@@ -1350,7 +1364,7 @@ export function CreateSequestreWizard({
                             };
                             setMilestones(copy);
                           }}
-                          className="w-full px-3 py-1.5 bg-white border border-[#1F2440]/30 font-mono tabular-nums text-sm rounded-sm"
+                          className="w-full px-3 py-1.5 bg-white border border-[#1F2440]/30 font-mono tabular-nums text-sm rounded-xl"
                         />
                       </div>
                     </div>
@@ -1370,7 +1384,7 @@ export function CreateSequestreWizard({
                             copy[idx] = { ...ms, description: e.target.value };
                             setMilestones(copy);
                           }}
-                          className="w-full px-3 py-1.5 bg-white border border-[#1F2440]/30 text-xs rounded-sm"
+                          className="w-full px-3 py-1.5 bg-white border border-[#1F2440]/30 text-xs rounded-xl"
                         />
                       </div>
                       <div>
@@ -1385,7 +1399,7 @@ export function CreateSequestreWizard({
                             copy[idx] = { ...ms, dueDate: e.target.value };
                             setMilestones(copy);
                           }}
-                          className="w-full px-3 py-1.5 bg-white border border-[#1F2440]/30 font-mono tabular-nums text-xs rounded-sm"
+                          className="w-full px-3 py-1.5 bg-white border border-[#1F2440]/30 font-mono tabular-nums text-xs rounded-xl"
                         />
                       </div>
                     </div>
@@ -1405,7 +1419,7 @@ export function CreateSequestreWizard({
                           copy[idx] = { ...ms, criteriaText: e.target.value };
                           setMilestones(copy);
                         }}
-                        className="w-full px-3 py-1.5 bg-white border border-[#1F2440]/30 text-xs font-mono rounded-sm"
+                        className="w-full px-3 py-1.5 bg-white border border-[#1F2440]/30 text-xs font-mono rounded-xl"
                       />
                     </div>
                   </div>
@@ -1438,7 +1452,7 @@ export function CreateSequestreWizard({
                     },
                   ]);
                 }}
-                className="tango-btn-press inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-mono uppercase tracking-wider border border-[#1F2440]/30 hover:border-[#1F2440] hover:bg-[#FAF6F0] rounded-sm"
+                className="tango-btn-press inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-mono uppercase tracking-wider border border-[#1F2440]/30 hover:border-[#1F2440] hover:bg-[#FAF6F0] rounded-xl"
               >
                 <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>
@@ -1456,16 +1470,16 @@ export function CreateSequestreWizard({
         </div>
 
         {/* Right Sticky Live Agreement v1 Preview & Receipt */}
-        <div className="lg:col-span-4 space-y-4 lg:sticky lg:top-20">
-          <div className="bg-[#1F2440] text-[#FAF6F0] p-6 rounded-sm space-y-5 shadow-md border border-[#1F2440]">
+        <div className="lg:col-span-4 space-y-4 lg:sticky lg:top-24">
+          <div className="tango-aurora-card p-6 space-y-5">
             <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-xs uppercase tracking-widest text-[#F2B880]">
+              <span className="font-mono text-xs uppercase tracking-widest text-[#FFB067] font-semibold">
                 {isFr
                   ? "Aperçu Immuable · Version 1"
                   : "Immutable Preview · Version 1"}
               </span>
               <ShieldCheck
-                className="w-4 h-4 text-[#F2B880]"
+                className="w-4 h-4 text-[#FFB067]"
                 aria-hidden="true"
               />
             </div>
@@ -1521,42 +1535,57 @@ export function CreateSequestreWizard({
 
               <div className="pt-2 border-t border-[#6B7290]/25 flex justify-between">
                 <span className="text-[#A8ADC4]">
-                  {isFr ? "Palier relationnel :" : "Trust tier:"}
+                  {isFr ? "Barème unique :" : "Flat rate:"}
                 </span>
                 <span className="text-[#F2B880]">
-                  {pricing.isFreeTier
-                    ? "GRATUIT (≤ 1 000 €)"
-                    : `${relationshipTier} (${(pricing.rateBps / 100).toFixed(1).replace(".", ",")} %)`}
+                  {isFr ? "4,9 % HT / jalon (min. 9 €)" : "4.9% HT / milestone (min €9)"}
                 </span>
               </div>
 
               <div className="flex justify-between">
                 <span className="text-[#A8ADC4]">
-                  {isFr
-                    ? "Frais estimés (provisoires) :"
-                    : "Provisional fee est.:"}
+                  {isFr ? "Frais totaux HT :" : "Total fee (excl. VAT):"}
                 </span>
-                <span>{formatEurCents(pricing.estimatedFeeCents, locale)}</span>
+                <span>{formatEurCents(pricing.estimatedFeeHtCents, locale)}</span>
+              </div>
+
+              <div className="flex justify-between text-[11px] text-[#A8ADC4]">
+                <span>{isFr ? "TVA 20 % / Total TTC :" : "20% VAT / Total TTC:"}</span>
+                <span>
+                  {formatEurCents(pricing.estimatedVatCents, locale)} /{" "}
+                  <strong className="text-[#FAF6F0]">
+                    {formatEurCents(pricing.estimatedFeeTtcCents, locale)}
+                  </strong>
+                </span>
               </div>
 
               <div className="flex justify-between text-[11px] text-[#A8ADC4]">
                 <span>
-                  {isFr ? "Part Freelance / Client :" : "Freelancer / Client:"}
+                  {isFr
+                    ? "Part Freelance / Client TTC :"
+                    : "Freelancer / Client TTC:"}
                 </span>
                 <span>
-                  {formatEurCents(pricing.freelancerFeeShareCents, locale)} /{" "}
-                  {formatEurCents(pricing.clientFeeShareCents, locale)}
+                  {formatEurCents(pricing.freelancerFeeShareTtcCents, locale)} /{" "}
+                  {formatEurCents(pricing.clientFeeShareTtcCents, locale)}
                 </span>
               </div>
 
-              <div className="flex justify-between text-[11px] text-emerald-300 pt-1">
-                <span>
+              {pricing.minimumApplied && (
+                <div className="text-[11px] text-amber-300 pt-0.5">
                   {isFr
-                    ? "Palier relationnel appliqué :"
-                    : "Applied trust tier:"}
-                </span>
-                <span>{pricing.relationshipTier}</span>
-              </div>
+                    ? `Minimum 9,00 € HT appliqué sur ${pricing.minimumAppliedCount} jalon${pricing.minimumAppliedCount > 1 ? "s" : ""}.`
+                    : `€9.00 HT minimum applied on ${pricing.minimumAppliedCount} milestone${pricing.minimumAppliedCount > 1 ? "s" : ""}.`}
+                </div>
+              )}
+
+              {hasBelowMinMilestone && (
+                <div className="p-2 bg-amber-950/70 border border-amber-400/40 rounded-xl text-[11px] text-amber-200">
+                  {isFr
+                    ? `Chaque jalon doit être ≥ ${formatEurCents(minMilestoneRequiredCents, locale)} pour ce mode de répartition.`
+                    : `Each milestone must be ≥ ${formatEurCents(minMilestoneRequiredCents, locale)} for this fee bearer.`}
+                </div>
+              )}
             </div>
 
             {/* Live Schedule Preview */}
@@ -1570,7 +1599,7 @@ export function CreateSequestreWizard({
                 {milestones.map((m, i) => (
                   <div
                     key={i}
-                    className="flex items-center justify-between gap-2 text-xs font-mono tabular-nums bg-white/5 px-2.5 py-1.5 rounded-sm"
+                    className="flex items-center justify-between gap-2 text-xs font-mono tabular-nums bg-white/5 px-2.5 py-1.5 rounded-xl"
                   >
                     <span className="truncate text-[#FAF6F0]/90">
                       J{i + 1} · {m.label}
@@ -1588,11 +1617,29 @@ export function CreateSequestreWizard({
                 <>
                   La création fige l&apos;empreinte <strong>SHA-256</strong> de la{" "}
                   <strong>Version 1</strong> et ouvre les comptes miroirs à partie double.
+                  Commission acquise uniquement à la libération ; en cas de remboursement,
+                  seuls les frais PSP réels non remboursables sont déduits (
+                  <Link
+                    href="/cgu"
+                    className="underline underline-offset-2 text-[#F2B880] hover:text-white"
+                  >
+                    CGU
+                  </Link>
+                  ).
                 </>
               ) : (
                 <>
                   Creating locks the <strong>SHA-256</strong> snapshot of{" "}
                   <strong>Version 1</strong> and initializes double-entry mirror accounts.
+                  Fee is earned strictly on release; refunds deduct only actual
+                  non-refundable PSP fees (
+                  <Link
+                    href="/en/terms"
+                    className="underline underline-offset-2 text-[#F2B880] hover:text-white"
+                  >
+                    Terms
+                  </Link>
+                  ).
                 </>
               )}
             </p>
@@ -1600,8 +1647,8 @@ export function CreateSequestreWizard({
             <button
               type="submit"
               data-testid="create-sequestre-submit"
-              disabled={submitting || !sumMatches}
-              className="tango-btn-press w-full py-3 bg-[#E85D3D] hover:bg-[#d14c2d] disabled:opacity-50 disabled:cursor-not-allowed text-[#FAF6F0] text-sm font-medium rounded-sm transition-colors"
+              disabled={submitting || !sumMatches || hasBelowMinMilestone}
+              className="tango-btn-coral w-full py-3 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium rounded-full"
             >
               {submitting
                 ? isFr

@@ -229,13 +229,13 @@ export function SettingsClient({
       {/* Profile & Preferences */}
       <form
         onSubmit={handleSaveSettings}
-        className="bg-white border border-[#1F2440]/20 p-6 md:p-8 rounded-sm space-y-5 shadow-sm"
+        className="tango-bento-card p-6 md:p-8 space-y-5"
       >
         <div>
-          <span className="font-mono text-xs uppercase tracking-widest text-[#E85D3D]">
+          <span className="font-mono text-xs uppercase tracking-widest text-[#FF5436] font-semibold">
             {isFr ? "Préférences Utilisateur" : "User Preferences"}
           </span>
-          <h2 className="font-editorial text-2xl mt-1 text-[#1F2440]">
+          <h2 className="font-editorial text-2xl mt-1 text-[#141833]">
             {isFr
               ? "Profil, Langue & Notifications"
               : "Profile, Language & Notifications"}
@@ -244,7 +244,7 @@ export function SettingsClient({
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-mono uppercase text-[#6B7290] mb-1">
+            <label className="block text-xs font-mono uppercase text-[#5E6687] mb-1">
               {isFr ? "Nom complet" : "Full name"}
             </label>
             <input
@@ -252,51 +252,51 @@ export function SettingsClient({
               required
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
-              className="w-full px-3.5 py-2 border border-[#1F2440]/30 text-sm rounded-sm"
+              className="w-full px-3.5 py-2.5 border border-[#141833]/20 text-sm rounded-xl"
             />
           </div>
           <div>
-            <label className="block text-xs font-mono uppercase text-[#6B7290] mb-1">
+            <label className="block text-xs font-mono uppercase text-[#5E6687] mb-1">
               {isFr ? "Raison sociale" : "Business name"}
             </label>
             <input
               type="text"
               value={businessName}
               onChange={(e) => setBusinessName(e.target.value)}
-              className="w-full px-3.5 py-2 border border-[#1F2440]/30 text-sm rounded-sm"
+              className="w-full px-3.5 py-2.5 border border-[#141833]/20 text-sm rounded-xl"
             />
           </div>
           <div>
-            <label className="block text-xs font-mono uppercase text-[#6B7290] mb-1">
+            <label className="block text-xs font-mono uppercase text-[#5E6687] mb-1">
               SIRET
             </label>
             <input
               type="text"
               value={siret}
               onChange={(e) => setSiret(e.target.value)}
-              className="w-full px-3.5 py-2 border border-[#1F2440]/30 text-sm font-mono tabular-nums rounded-sm"
+              className="w-full px-3.5 py-2.5 border border-[#141833]/20 text-sm font-mono tabular-nums rounded-xl"
             />
           </div>
           <div>
-            <label className="block text-xs font-mono uppercase text-[#6B7290] mb-1">
+            <label className="block text-xs font-mono uppercase text-[#5E6687] mb-1">
               {isFr ? "Adresse professionnelle" : "Business address"}
             </label>
             <input
               type="text"
               value={address}
               onChange={(e) => setAddress(e.target.value)}
-              className="w-full px-3.5 py-2 border border-[#1F2440]/30 text-sm rounded-sm"
+              className="w-full px-3.5 py-2.5 border border-[#141833]/20 text-sm rounded-xl"
             />
           </div>
           <div>
-            <label className="block text-xs font-mono uppercase text-[#6B7290] mb-1">
+            <label className="block text-xs font-mono uppercase text-[#5E6687] mb-1">
               {isFr ? "Langue de l'interface" : "Workspace language"}
             </label>
             <select
               data-testid="settings-locale-select"
               value={locale}
               onChange={(e) => setLocale(e.target.value as "fr" | "en")}
-              className="w-full px-3.5 py-2 border border-[#1F2440]/30 text-sm bg-white rounded-sm"
+              className="w-full px-3.5 py-2.5 border border-[#141833]/20 text-sm bg-white rounded-xl"
             >
               <option value="fr">Français (FR)</option>
               <option value="en">English (EN)</option>
@@ -310,7 +310,7 @@ export function SettingsClient({
                 onChange={(e) =>
                   setEmailNotificationsEnabled(e.target.checked)
                 }
-                className="h-4 w-4 accent-[#E85D3D]"
+                className="h-4 w-4 accent-[#FF5436]"
               />
               <span>
                 {isFr
@@ -325,7 +325,7 @@ export function SettingsClient({
           type="submit"
           data-testid="settings-save-btn"
           disabled={busy}
-          className="tango-btn-press px-5 py-2.5 bg-[#1F2440] hover:bg-[#E85D3D] disabled:opacity-50 text-white text-xs font-mono uppercase rounded-sm transition-colors"
+          className="tango-btn-press px-5 py-2.5 bg-[#141833] hover:bg-[#FF5436] disabled:opacity-50 text-white text-xs font-mono uppercase rounded-full transition-colors"
         >
           {busy
             ? isFr
@@ -339,23 +339,21 @@ export function SettingsClient({
 
       {/* RGPD Data Export & Demo Reset / Account Deletion */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
-        <div className="bg-white border border-[#1F2440]/20 p-6 rounded-sm space-y-4 shadow-sm">
+        <div className="tango-bento-card p-6 space-y-4">
           <div>
-            <span className="font-mono text-xs uppercase tracking-widest text-[#E85D3D]">
+            <span className="font-mono text-xs uppercase tracking-widest text-[#635BFF] font-semibold">
               {isFr
-                ? "Confidentialité & Portabilité RGPD (Art. 20)"
+                ? "Portabilité RGPD (Art. 20)"
                 : "GDPR Data Portability (Art. 20)"}
             </span>
-            <h3 className="font-editorial text-2xl mt-1 text-[#1F2440]">
-              {isFr
-                ? "Export JSON intégral de vos données"
-                : "Complete JSON Data Export"}
+            <h3 className="font-editorial text-2xl mt-1 text-[#141833]">
+              {isFr ? "Export JSON intégral" : "Complete JSON Export"}
             </h3>
           </div>
-          <p className="text-xs text-[#6B7290] leading-relaxed">
+          <p className="text-xs text-[#5E6687] leading-relaxed">
             {isFr
-              ? "Génère et télécharge instantanément une archive JSON structurée comprenant votre profil, vos clients, vos séquestres, vos factures brouillon et vos traces d'audit IA (`ai_actions`)."
-              : "Generates and downloads a structured JSON archive containing your profile, clients, séquestre agreements, draft invoices, and AI audit traces (`ai_actions`)."}
+              ? "Archive JSON structurée de votre profil, clients, séquestres, proformas et traces IA."
+              : "Structured JSON archive of your profile, clients, agreements, proformas, and AI logs."}
           </p>
 
           <button
@@ -363,7 +361,7 @@ export function SettingsClient({
             data-testid="export-user-json-btn"
             disabled={busy}
             onClick={handleExportJson}
-            className="tango-btn-press inline-flex items-center gap-2 px-4 py-2.5 bg-[#1F2440] hover:bg-[#E85D3D] disabled:opacity-50 text-white text-xs font-mono uppercase rounded-sm transition-colors"
+            className="tango-btn-press inline-flex items-center gap-2 px-4 py-2.5 bg-[#141833] hover:bg-[#635BFF] disabled:opacity-50 text-white text-xs font-mono uppercase rounded-full transition-colors"
           >
             <Download className="w-3.5 h-3.5" aria-hidden="true" />
             <span>
@@ -374,20 +372,20 @@ export function SettingsClient({
           </button>
 
           {exportPreview && (
-            <div className="space-y-2 pt-2 border-t border-[#1F2440]/10">
+            <div className="space-y-2 pt-2 border-t border-[#141833]/10">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 {parsedExportStats && (
-                  <div className="flex flex-wrap gap-1.5 text-[11px] font-mono tabular-nums text-[#6B7290]">
-                    <span className="px-2 py-0.5 bg-[#FAF6F0] border border-[#E0D7C9] rounded-sm">
+                  <div className="flex flex-wrap gap-1.5 text-[11px] font-mono tabular-nums text-[#5E6687]">
+                    <span className="px-2.5 py-0.5 bg-[#FFF6ED] border border-[#EFE7DA] rounded-full">
                       Clients: {parsedExportStats.clients}
                     </span>
-                    <span className="px-2 py-0.5 bg-[#FAF6F0] border border-[#E0D7C9] rounded-sm">
+                    <span className="px-2.5 py-0.5 bg-[#FFF6ED] border border-[#EFE7DA] rounded-full">
                       Séquestres: {parsedExportStats.sequestres}
                     </span>
-                    <span className="px-2 py-0.5 bg-[#FAF6F0] border border-[#E0D7C9] rounded-sm">
+                    <span className="px-2.5 py-0.5 bg-[#FFF6ED] border border-[#EFE7DA] rounded-full">
                       Factures: {parsedExportStats.invoices}
                     </span>
-                    <span className="px-2 py-0.5 bg-[#FAF6F0] border border-[#E0D7C9] rounded-sm">
+                    <span className="px-2.5 py-0.5 bg-[#FFF6ED] border border-[#EFE7DA] rounded-full">
                       IA: {parsedExportStats.aiActions}
                     </span>
                   </div>
@@ -403,7 +401,7 @@ export function SettingsClient({
 
               <pre
                 data-testid="export-json-preview"
-                className="p-3 bg-[#FAF6F0] border border-[#1F2440]/20 rounded-sm text-[11px] font-mono max-h-52 overflow-auto"
+                className="p-3 bg-[#FFF6ED] border border-[#EFE7DA] rounded-xl text-[11px] font-mono max-h-52 overflow-auto"
               >
                 {exportPreview}
               </pre>
@@ -411,33 +409,33 @@ export function SettingsClient({
           )}
         </div>
 
-        <div className="bg-white border border-[#1F2440]/20 p-6 rounded-sm space-y-4 shadow-sm">
+        <div className="tango-bento-card p-6 space-y-4">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <span className="font-mono text-xs uppercase tracking-widest text-[#E85D3D]">
+              <span className="font-mono text-xs uppercase tracking-widest text-[#FF5436] font-semibold">
                 {isFr
-                  ? "Bac à sable & Droit à l'effacement (Art. 17)"
-                  : "Sandbox Reset & GDPR Erasure (Art. 17)"}
+                  ? "Sandbox & Droit à l'effacement (Art. 17)"
+                  : "Sandbox & GDPR Erasure (Art. 17)"}
               </span>
-              <h3 className="font-editorial text-2xl mt-1 text-[#1F2440]">
+              <h3 className="font-editorial text-2xl mt-1 text-[#141833]">
                 {isFr
-                  ? "Réinitialisation Démo & Suppression"
-                  : "Demo Reset & Account Deletion"}
+                  ? "Réinitialisation & Suppression"
+                  : "Reset & Account Deletion"}
               </h3>
             </div>
             <ShieldAlert
-              className="w-5 h-5 text-[#E85D3D] shrink-0"
+              className="w-5 h-5 text-[#FF5436] shrink-0"
               aria-hidden="true"
             />
           </div>
-          <p className="text-xs text-[#6B7290] leading-relaxed">
+          <p className="text-xs text-[#5E6687] leading-relaxed">
             {user.isSandbox
               ? isFr
-                ? "Restaurez l'état initial de votre espace Sandbox isolé, ou exécutez la suppression complète de votre session (RGPD Art. 17)."
-                : "Restore your isolated Sandbox workspace to its clean initial projects, or erase your session data permanently (GDPR Art. 17)."
+                ? "Restaurez votre espace Sandbox isolé à son état initial ou supprimez votre session (RGPD Art. 17)."
+                : "Restore your isolated Sandbox to its clean sample projects or erase your session (GDPR Art. 17)."
               : isFr
-                ? "Exercez votre droit à l'effacement intégral de votre compte et des journaux associés (RGPD Art. 17) avec confirmation de sécurité."
-                : "Permanently erase your account and associated records (GDPR Art. 17) with explicit confirmation."}
+                ? "Exercez votre droit à l'effacement intégral de votre compte (RGPD Art. 17)."
+                : "Permanently erase your account and associated records (GDPR Art. 17)."}
           </p>
           <div className="flex flex-wrap gap-3 pt-1">
             {user.isSandbox && (
@@ -446,13 +444,11 @@ export function SettingsClient({
                 data-testid="reset-demo-data-btn"
                 disabled={busy}
                 onClick={() => setConfirmResetOpen(true)}
-                className="tango-btn-press inline-flex items-center gap-2 px-4 py-2.5 border border-[#1F2440] hover:bg-[#FAF6F0] disabled:opacity-50 text-[#1F2440] text-xs font-mono uppercase rounded-sm"
+                className="tango-btn-press inline-flex items-center gap-2 px-4 py-2.5 border border-[#141833]/25 hover:border-[#141833] hover:bg-[#FFF6ED] disabled:opacity-50 text-[#141833] text-xs font-mono uppercase rounded-full"
               >
                 <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>
-                  {isFr
-                    ? "Réinitialiser mon espace Sandbox"
-                    : "Reset my Sandbox workspace"}
+                  {isFr ? "Réinitialiser Sandbox" : "Reset Sandbox"}
                 </span>
               </button>
             )}
@@ -461,13 +457,11 @@ export function SettingsClient({
               data-testid="delete-account-btn"
               disabled={busy}
               onClick={() => setConfirmDeleteOpen(true)}
-              className="tango-btn-press inline-flex items-center gap-2 px-4 py-2.5 border border-[#E85D3D] text-[#E85D3D] hover:bg-[#E85D3D] hover:text-white disabled:opacity-50 text-xs font-mono uppercase rounded-sm transition-colors"
+              className="tango-btn-press inline-flex items-center gap-2 px-4 py-2.5 border border-[#FF5436] text-[#FF5436] hover:bg-[#FF5436] hover:text-white disabled:opacity-50 text-xs font-mono uppercase rounded-full transition-colors"
             >
               <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
               <span>
-                {isFr
-                  ? "Supprimer mon compte (Cascade RGPD)"
-                  : "Delete my account (GDPR Cascade)"}
+                {isFr ? "Supprimer mon compte" : "Delete my account"}
               </span>
             </button>
           </div>

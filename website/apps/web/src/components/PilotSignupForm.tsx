@@ -2,7 +2,8 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { CopyButton, InlineToastBanner, useToast } from "@/components/ui";
+import { ArrowRight, CheckCircle2, Sparkles } from "lucide-react";
+import { CopyButton, InlineToastBanner, motion, useToast } from "@/components/ui";
 
 const SECTOR_OPTIONS = [
   {
@@ -28,8 +29,8 @@ const SECTOR_OPTIONS = [
   },
   {
     value: "Architecture & Ingénierie culturelle",
-    shortFr: "Architecture & Prod",
-    shortEn: "Architecture & Prod",
+    shortFr: "Architecture",
+    shortEn: "Architecture",
     fullFr: "Architecture & Production",
     fullEn: "Architecture & Production",
   },
@@ -38,45 +39,39 @@ const SECTOR_OPTIONS = [
 const BILLING_OPTIONS = [
   {
     value: "30k€ – 50k€ / an",
-    labelFr: "30 k€ – 50 k€ / an",
-    labelEn: "€30k – €50k / yr",
+    labelFr: "30–50 k€",
+    labelEn: "€30k–50k",
   },
   {
     value: "50k€ – 100k€ / an",
-    labelFr: "50 k€ – 100 k€ / an",
-    labelEn: "€50k – €100k / yr",
+    labelFr: "50–100 k€",
+    labelEn: "€50k–100k",
   },
   {
     value: "100k€+ / an",
-    labelFr: "100 k€+ / an",
-    labelEn: "€100k+ / yr",
+    labelFr: "100 k€+",
+    labelEn: "€100k+",
   },
 ] as const;
 
 const PROJECT_TEMPLATES = [
   {
-    labelFr: "Identité & Charte · 6 000 € (50/50)",
-    labelEn: "Brand Identity · €6,000 (50/50)",
-    textFr:
-      "Refonte d'identité visuelle et charte digitale à 6 000 € HT en 2 jalons (50 % démarrage / 50 % livraison des sources).",
-    textEn:
-      "€6,000 brand identity and digital guidelines across 2 milestones (50% kickoff / 50% source handover).",
+    labelFr: "Identité · 6 000 € (50/50)",
+    labelEn: "Brand · €6,000 (50/50)",
+    textFr: "Identité visuelle 6 000 € HT en 2 jalons (50 % ouverture / 50 % sources).",
+    textEn: "€6,000 brand identity across 2 milestones (50% kickoff / 50% sources).",
   },
   {
-    labelFr: "Produit & Design · 12 000 € (30/40/30)",
-    labelEn: "Product & Web · €12,000 (30/40/30)",
-    textFr:
-      "Conception produit et design system Figma à 12 000 € HT avec acompte de 30 % (3 600 €) et 3 jalons vérifiables.",
-    textEn:
-      "€12,000 product design & Figma design system with 30% acompte (€3,600) across 3 verifiable milestones.",
+    labelFr: "Produit · 12 000 € (30/40/30)",
+    labelEn: "Product · €12,000 (30/40/30)",
+    textFr: "Design system Figma 12 000 € HT avec acompte 30 % (3 600 €) et 3 jalons.",
+    textEn: "€12,000 Figma design system with 30% acompte (€3,600) and 3 milestones.",
   },
   {
-    labelFr: "Développement Full-Stack · 24 000 €",
-    labelEn: "Full-Stack Build · €24,000",
-    textFr:
-      "Développement d'application web B2B sur mesure à 24 000 € HT structuré en 3 lots techniques avec recette binaire.",
-    textEn:
-      "€24,000 custom B2B web build structured into 3 engineering milestones with binary acceptance criteria.",
+    labelFr: "Dev Web · 24 000 €",
+    labelEn: "Web Build · €24,000",
+    textFr: "Application B2B 24 000 € HT découpée en 3 jalons techniques vérifiables.",
+    textEn: "€24,000 B2B web app structured across 3 verifiable engineering milestones.",
   },
 ] as const;
 
@@ -119,11 +114,10 @@ export function PilotSignupForm({
   const emailValid = isValidEmailFormat(email);
   const projectValid = intendedProjectSummary.trim().length >= 5;
 
-  const step1Done = nameValid && emailValid;
-  const step2Done = Boolean(activitySector && annualBillingBand);
-  const step3Done = projectValid && consentGiven;
   const completedStepsCount =
-    (step1Done ? 1 : 0) + (step2Done ? 1 : 0) + (step3Done ? 1 : 0);
+    (nameValid && emailValid ? 1 : 0) +
+    (activitySector && annualBillingBand ? 1 : 0) +
+    (projectValid && consentGiven ? 1 : 0);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -137,32 +131,32 @@ export function PilotSignupForm({
     if (!nameValid) {
       setError(
         isFr
-          ? "Veuillez indiquer votre nom complet (au moins 2 caractères)."
-          : "Please enter your full name (at least 2 characters)."
+          ? "Veuillez indiquer votre nom complet."
+          : "Please enter your full name."
       );
       return;
     }
     if (!emailValid) {
       setError(
         isFr
-          ? "Veuillez saisir une adresse e-mail professionnelle valide."
-          : "Please enter a valid work email address."
+          ? "Veuillez saisir une adresse e-mail valide."
+          : "Please enter a valid work email."
       );
       return;
     }
     if (!projectValid) {
       setError(
         isFr
-          ? "Décrivez brièvement le projet client direct envisagé (min. 5 caractères)."
-          : "Briefly describe your intended direct-client project (min. 5 characters)."
+          ? "Décrivez brièvement votre prochain projet."
+          : "Briefly describe your upcoming project."
       );
       return;
     }
     if (!consentGiven) {
       setError(
         isFr
-          ? "Veuillez cocher le consentement RGPD pour enregistrer votre candidature pilote."
-          : "Please check the GDPR consent box to submit your pilot application."
+          ? "Veuillez cocher le consentement RGPD."
+          : "Please check the GDPR consent box."
       );
       return;
     }
@@ -193,18 +187,15 @@ export function PilotSignupForm({
       if (!res.ok || !data.ok) {
         const msg =
           data.error ??
-          (isFr
-            ? "Erreur lors de l'inscription au pilote"
-            : "Could not submit pilot application");
+          (isFr ? "Erreur lors de l'inscription" : "Submission failed");
         setError(msg);
         toastError(msg);
       } else {
-        const id = data.signupId ?? "ok";
-        setSignupId(id);
+        setSignupId(data.signupId ?? "ok");
         toastSuccess(
           isFr
-            ? "Candidature pilote enregistrée avec succès."
-            : "Pilot application recorded."
+            ? "Candidature pilote enregistrée !"
+            : "Pilot application recorded!"
         );
       }
     } catch (err) {
@@ -218,34 +209,32 @@ export function PilotSignupForm({
 
   if (signupId) {
     return (
-      <div
+      <motion.div
+        initial={{ opacity: 0, scale: 0.98 }}
+        animate={{ opacity: 1, scale: 1 }}
         data-testid="pilot-signup-success"
         role="status"
-        className="bg-[#1F2440] text-[#FAF6F0] p-7 sm:p-10 border border-[#F2B880]/40 rounded-sm shadow-sm space-y-6"
+        className="tango-aurora-card p-7 sm:p-10 space-y-6"
       >
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#6B7290]/40 pb-5">
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/12 pb-5">
           <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 bg-emerald-950/60 border border-emerald-500/40 text-emerald-300 text-xs font-mono uppercase tracking-widest rounded-sm">
-              <span>✓</span>
-              <span>
-                {isFr
-                  ? "Candidature Pilote Enregistrée"
-                  : "Pilot Application Recorded"}
-              </span>
-            </div>
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#10B981]/20 border border-[#10B981]/40 text-[#6EE7B7] text-xs font-mono uppercase">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              {isFr ? "Candidature enregistrée" : "Application recorded"}
+            </span>
             <h3 className="font-editorial text-3xl text-white">
               {isFr
-                ? `Merci ${fullName.trim() || ""}. Votre dossier pilote est enregistré.`
-                : `Thank you${fullName.trim() ? `, ${fullName.trim()}` : ""}. Your pilot application is on file.`}
+                ? `Bienvenue dans la file pilote, ${fullName.trim()} !`
+                : `You're on the pilot list, ${fullName.trim()}!`}
             </h3>
           </div>
 
-          <div className="bg-[#FAF6F0]/5 border border-[#6B7290]/40 p-3 rounded-sm flex items-center gap-3">
+          <div className="p-3 rounded-2xl bg-white/[0.07] border border-white/12 flex items-center gap-3">
             <div>
-              <span className="block text-[10px] font-mono uppercase text-[#A8ADC4]">
-                {isFr ? "Référence dossier" : "Application ID"}
+              <span className="block text-[10px] font-mono uppercase text-[#A5AED0]">
+                ID
               </span>
-              <span className="font-mono tabular-nums text-xs text-[#F2B880] font-semibold">
+              <span className="font-mono text-xs text-[#FFB067] font-semibold">
                 {signupId}
               </span>
             </div>
@@ -253,61 +242,29 @@ export function PilotSignupForm({
               value={signupId}
               locale={locale}
               size="xs"
-              variant="subtle"
+              variant="navy"
             />
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-          <div className="p-4 bg-[#FAF6F0]/5 border border-[#6B7290]/30 rounded-sm space-y-1">
-            <span className="font-mono text-[#F2B880] uppercase">
-              {isFr ? "01 · Revue fondateurs" : "01 · Founder review"}
-            </span>
-            <p className="text-[#A8ADC4] leading-relaxed">
-              {isFr
-                ? `Profil enregistré (${activitySector} · ${annualBillingBand}) pour l'intégration à notre prochaine vague pilote.`
-                : `Profile recorded (${activitySector} · ${annualBillingBand}) for our upcoming pilot onboarding wave.`}
-            </p>
-          </div>
-          <div className="p-4 bg-[#FAF6F0]/5 border border-[#6B7290]/30 rounded-sm space-y-1">
-            <span className="font-mono text-[#F2B880] uppercase">
-              {isFr ? "02 · Zéro démarchage" : "02 · Zero spam"}
-            </span>
-            <p className="text-[#A8ADC4] leading-relaxed">
-              {isFr
-                ? "Vos informations servent exclusivement à la sélection de la cohorte pilote conformément au RGPD."
-                : "Your details are processed strictly for pilot cohort evaluation under GDPR."}
-            </p>
-          </div>
-          <div className="p-4 bg-[#FAF6F0]/5 border border-[#6B7290]/30 rounded-sm space-y-1">
-            <span className="font-mono text-[#F2B880] uppercase">
-              {isFr ? "03 · Sandbox Interactif" : "03 · Interactive Sandbox"}
-            </span>
-            <p className="text-[#A8ADC4] leading-relaxed">
-              {isFr
-                ? "Testez dès maintenant la création d'accord, le portail client invité et le grand livre en Mode Test."
-                : "Explore agreement creation, guest client links, and the double-entry ledger in Test Mode right now."}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3 pt-1">
+        <div className="flex flex-wrap items-center gap-3">
           <Link
             href={isFr ? "/sandbox" : "/en/sandbox"}
-            className="px-5 py-2.5 bg-[#E85D3D] hover:bg-[#d14c2d] text-[#FAF6F0] text-sm font-medium rounded-sm transition-colors"
+            className="tango-btn-press tango-btn-coral inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold !rounded-full"
           >
-            {isFr
-              ? "Lancer le Sandbox interactif →"
-              : "Launch Interactive Sandbox →"}
+            <span>
+              {isFr ? "Essayer le Sandbox maintenant" : "Launch Sandbox now"}
+            </span>
+            <ArrowRight className="w-4 h-4" />
           </Link>
           <Link
             href={isFr ? "/tarifs" : "/en/pricing"}
-            className="px-5 py-2.5 border border-[#6B7290] hover:border-white text-[#FAF6F0] text-sm font-medium rounded-sm transition-colors"
+            className="px-5 py-2.5 rounded-full border border-white/20 hover:bg-white/10 text-white text-sm font-medium transition-colors"
           >
-            {isFr ? "Simuler les frais sur ma mission" : "Simulate mission fees"}
+            {isFr ? "Simuler mes frais" : "Simulate fees"}
           </Link>
         </div>
-      </div>
+      </motion.div>
     );
   }
 
@@ -316,61 +273,33 @@ export function PilotSignupForm({
       onSubmit={handleSubmit}
       noValidate
       data-testid="pilot-signup-form"
-      className="bg-white border border-[#1F2440]/20 p-6 sm:p-8 lg:p-10 rounded-sm shadow-sm space-y-6"
+      className="tango-bento-card p-6 sm:p-8 lg:p-10 space-y-6"
     >
-      {/* Header + 3-Step Readiness Bar */}
-      <div className="border-b border-[#1F2440]/15 pb-5 space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+      {/* Header + Animated Readiness Bar */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <span className="font-mono text-xs uppercase tracking-widest text-[#E85D3D]">
-              {isFr
-                ? "Cohorte Pilote France & Europe · Accès Prioritaire"
-                : "France & EU Pilot Cohort · Priority Onboarding"}
+            <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-[#FF5436]">
+              <Sparkles className="w-3.5 h-3.5" />
+              {isFr ? "Accès Pilote · 30 secondes" : "Pilot Access · 30 seconds"}
             </span>
-            <h3 className="font-editorial text-2xl sm:text-3xl text-[#1F2440] mt-1">
+            <h3 className="font-editorial text-2xl sm:text-3xl text-[#141833] mt-0.5">
               {isFr
-                ? "Postuler au programme pilote Tango Séquestre"
-                : "Apply to the Tango Séquestre Pilot"}
+                ? "Réserver ma place dans la cohorte pilote"
+                : "Reserve my spot in the pilot cohort"}
             </h3>
           </div>
-          <span className="px-2.5 py-1 bg-[#FAF6F0] border border-[#1F2440]/20 text-[11px] font-mono tabular-nums text-[#1F2440] rounded-sm">
-            {isFr
-              ? `Progression : ${completedStepsCount}/3 étapes`
-              : `Readiness: ${completedStepsCount}/3 steps`}
+          <span className="px-3 py-1 rounded-full bg-[#635BFF]/10 text-[#4338CA] text-xs font-mono font-semibold">
+            {completedStepsCount}/3
           </span>
         </div>
 
-        {/* Visual Step Indicators */}
-        <div className="grid grid-cols-3 gap-2 text-xs font-mono">
-          {[
-            {
-              done: step1Done,
-              labelFr: "1. Identité & Contact",
-              labelEn: "1. Identity & Email",
-            },
-            {
-              done: step2Done,
-              labelFr: "2. Métier & Volume",
-              labelEn: "2. Craft & Volume",
-            },
-            {
-              done: step3Done,
-              labelFr: "3. Mission & RGPD",
-              labelEn: "3. Project & GDPR",
-            },
-          ].map((s) => (
-            <div
-              key={s.labelEn}
-              className={`px-3 py-2 rounded-sm border flex items-center justify-between gap-2 transition-colors ${
-                s.done
-                  ? "bg-emerald-950/5 border-emerald-700/30 text-emerald-900"
-                  : "bg-[#FAF6F0] border-[#1F2440]/15 text-[#6B7290]"
-              }`}
-            >
-              <span className="truncate">{isFr ? s.labelFr : s.labelEn}</span>
-              <span className="font-bold">{s.done ? "✓" : "·"}</span>
-            </div>
-          ))}
+        <div className="h-1.5 w-full rounded-full bg-[#141833]/[0.07] overflow-hidden">
+          <motion.div
+            animate={{ width: `${Math.max(12, (completedStepsCount / 3) * 100)}%` }}
+            transition={{ type: "spring", stiffness: 280, damping: 28 }}
+            className="h-full rounded-full bg-gradient-to-r from-[#FF5436] via-[#635BFF] to-[#10B981]"
+          />
         </div>
       </div>
 
@@ -382,20 +311,15 @@ export function PilotSignupForm({
         />
       )}
 
-      {/* Step 1: Identity & Work Email */}
+      {/* Name & Email */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <div className="flex items-center justify-between mb-1">
-            <label
-              htmlFor="pilot-fullname"
-              className="block text-xs font-mono uppercase text-[#1F2440] font-semibold"
-            >
-              {isFr ? "Nom complet *" : "Full name *"}
-            </label>
-            {nameValid && (
-              <span className="text-[11px] font-mono text-emerald-700">✓</span>
-            )}
-          </div>
+          <label
+            htmlFor="pilot-fullname"
+            className="block text-xs font-mono uppercase text-[#141833] font-semibold mb-1.5"
+          >
+            {isFr ? "Nom complet *" : "Full name *"}
+          </label>
           <input
             id="pilot-fullname"
             name="fullName"
@@ -409,31 +333,21 @@ export function PilotSignupForm({
               if (error) setError(null);
             }}
             placeholder="Claire Moreau"
-            className={`w-full px-3.5 py-2.5 border text-sm rounded-sm bg-white transition-colors ${
+            className={`w-full px-3.5 py-2.5 border text-sm bg-white ${
               touched.fullName && !nameValid
-                ? "border-[#E85D3D] bg-[#E85D3D]/5"
-                : "border-[#1F2440]/30 focus:border-[#1F2440]"
+                ? "border-[#FF5436]"
+                : "border-[#141833]/15"
             }`}
           />
-          {touched.fullName && !nameValid && (
-            <p className="mt-1 text-[11px] font-mono text-[#9e2a10]">
-              {isFr ? "Minimum 2 caractères requis." : "At least 2 characters required."}
-            </p>
-          )}
         </div>
 
         <div>
-          <div className="flex items-center justify-between mb-1">
-            <label
-              htmlFor="pilot-email"
-              className="block text-xs font-mono uppercase text-[#1F2440] font-semibold"
-            >
-              {isFr ? "E-mail professionnel *" : "Work email *"}
-            </label>
-            {emailValid && (
-              <span className="text-[11px] font-mono text-emerald-700">✓</span>
-            )}
-          </div>
+          <label
+            htmlFor="pilot-email"
+            className="block text-xs font-mono uppercase text-[#141833] font-semibold mb-1.5"
+          >
+            {isFr ? "E-mail pro *" : "Work email *"}
+          </label>
           <input
             id="pilot-email"
             name="email"
@@ -447,31 +361,19 @@ export function PilotSignupForm({
               if (error) setError(null);
             }}
             placeholder="claire@studio-moreau.fr"
-            className={`w-full px-3.5 py-2.5 border text-sm rounded-sm bg-white transition-colors ${
+            className={`w-full px-3.5 py-2.5 border text-sm bg-white ${
               touched.email && !emailValid
-                ? "border-[#E85D3D] bg-[#E85D3D]/5"
-                : "border-[#1F2440]/30 focus:border-[#1F2440]"
+                ? "border-[#FF5436]"
+                : "border-[#141833]/15"
             }`}
           />
-          {touched.email && !emailValid && (
-            <p className="mt-1 text-[11px] font-mono text-[#9e2a10]">
-              {isFr
-                ? "Format attendu : nom@domaine.fr"
-                : "Expected format: name@studio.com"}
-            </p>
-          )}
         </div>
       </div>
 
-      {/* Step 2: Interactive Role & Volume Pills + Accessible Selects */}
-      <div className="bg-[#FAF6F0] border border-[#1F2440]/15 p-4 sm:p-5 rounded-sm space-y-4">
-        <div className="space-y-2">
-          <span className="block text-xs font-mono uppercase text-[#1F2440] font-semibold">
-            {isFr
-              ? "Spécialité indépendante / Studio"
-              : "Independent specialty / Studio"}
-          </span>
-          <div className="flex flex-wrap gap-2">
+      {/* Tactile Specialty & Volume Pills */}
+      <div className="tango-surface-warm p-4 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap gap-1.5">
             {SECTOR_OPTIONS.map((opt) => {
               const active = activitySector === opt.value;
               return (
@@ -479,10 +381,10 @@ export function PilotSignupForm({
                   key={opt.value}
                   type="button"
                   onClick={() => setActivitySector(opt.value)}
-                  className={`px-3 py-1.5 text-xs font-mono rounded-sm border transition-colors ${
+                  className={`px-3 py-1.5 text-xs font-mono rounded-full border transition-all ${
                     active
-                      ? "bg-[#1F2440] text-[#FAF6F0] border-[#1F2440]"
-                      : "bg-white text-[#1F2440] border-[#1F2440]/20 hover:border-[#1F2440]"
+                      ? "bg-[#141833] text-[#FFFDF9] border-[#141833]"
+                      : "bg-white text-[#141833] border-[#141833]/15 hover:border-[#635BFF]/45"
                   }`}
                 >
                   {isFr ? opt.shortFr : opt.shortEn}
@@ -490,15 +392,8 @@ export function PilotSignupForm({
               );
             })}
           </div>
-        </div>
 
-        <div className="space-y-2">
-          <span className="block text-xs font-mono uppercase text-[#1F2440] font-semibold">
-            {isFr
-              ? "Volume annuel facturé en direct"
-              : "Annual direct-client billing volume"}
-          </span>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="flex gap-1.5">
             {BILLING_OPTIONS.map((opt) => {
               const active = annualBillingBand === opt.value;
               return (
@@ -506,10 +401,10 @@ export function PilotSignupForm({
                   key={opt.value}
                   type="button"
                   onClick={() => setAnnualBillingBand(opt.value)}
-                  className={`px-3 py-2 text-xs font-mono tabular-nums rounded-sm border transition-colors ${
+                  className={`px-3 py-1.5 text-xs font-mono rounded-full border transition-all ${
                     active
-                      ? "bg-[#1F2440] text-[#FAF6F0] border-[#1F2440]"
-                      : "bg-white text-[#1F2440] border-[#1F2440]/20 hover:border-[#1F2440]"
+                      ? "bg-[#635BFF] text-white border-[#635BFF]"
+                      : "bg-white text-[#141833] border-[#141833]/15"
                   }`}
                 >
                   {isFr ? opt.labelFr : opt.labelEn}
@@ -519,125 +414,75 @@ export function PilotSignupForm({
           </div>
         </div>
 
-        {/* Preserved select controls for keyboard, assistive tech & E2E */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-[#1F2440]/10">
-          <div>
-            <label
-              htmlFor="pilot-sector"
-              className="block text-[11px] font-mono uppercase text-[#6B7290] mb-1"
-            >
-              {isFr ? "Secteur d'activité" : "Activity sector"}
-            </label>
-            <select
-              id="pilot-sector"
-              name="activitySector"
-              data-testid="pilot-sector"
-              value={activitySector}
-              onChange={(e) => setActivitySector(e.target.value)}
-              className="w-full px-3 py-2 border border-[#1F2440]/25 text-xs bg-white rounded-sm"
-            >
-              {SECTOR_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {isFr ? opt.fullFr : opt.fullEn}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label
-              htmlFor="pilot-billing"
-              className="block text-[11px] font-mono uppercase text-[#6B7290] mb-1"
-            >
-              {isFr ? "Chiffre d'affaires annuel" : "Annual billing"}
-            </label>
-            <select
-              id="pilot-billing"
-              name="annualBillingBand"
-              data-testid="pilot-billing"
-              value={annualBillingBand}
-              onChange={(e) => setAnnualBillingBand(e.target.value)}
-              className="w-full px-3 py-2 border border-[#1F2440]/25 text-xs font-mono tabular-nums bg-white rounded-sm"
-            >
-              {BILLING_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {isFr ? opt.labelFr : opt.labelEn}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label
-              htmlFor="pilot-source"
-              className="block text-[11px] font-mono uppercase text-[#6B7290] mb-1"
-            >
-              {isFr ? "Origine" : "Acquisition source"}
-            </label>
-            <select
-              id="pilot-source"
-              name="acquisitionSource"
-              data-testid="pilot-source"
-              value={acquisitionSource}
-              onChange={(e) => setAcquisitionSource(e.target.value)}
-              className="w-full px-3 py-2 border border-[#1F2440]/25 text-xs bg-white rounded-sm"
-            >
-              <option value="public-site">
-                {isFr ? "Recherche / Site web" : "Search / Website"}
+        {/* Screen-reader / E2E accessible selects */}
+        <div className="sr-only">
+          <select
+            id="pilot-sector"
+            name="activitySector"
+            data-testid="pilot-sector"
+            aria-label="Activity sector"
+            value={activitySector}
+            onChange={(e) => setActivitySector(e.target.value)}
+          >
+            {SECTOR_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {isFr ? opt.fullFr : opt.fullEn}
               </option>
-              <option value="homepage">
-                {isFr ? "Page d'accueil Tango" : "Tango Homepage"}
+            ))}
+          </select>
+          <select
+            id="pilot-billing"
+            name="annualBillingBand"
+            data-testid="pilot-billing"
+            aria-label="Annual billing"
+            value={annualBillingBand}
+            onChange={(e) => setAnnualBillingBand(e.target.value)}
+          >
+            {BILLING_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {isFr ? opt.labelFr : opt.labelEn}
               </option>
-              <option value="pilot-page">
-                {isFr ? "Page Programme Pilote" : "Pilot Program Page"}
-              </option>
-              <option value="founder-interview">
-                {isFr ? "Entretien fondateur" : "Founder interview"}
-              </option>
-              <option value="freelance-referral">
-                {isFr ? "Recommandation d'un pair" : "Peer referral"}
-              </option>
-            </select>
-          </div>
+            ))}
+          </select>
+          <select
+            id="pilot-source"
+            name="acquisitionSource"
+            data-testid="pilot-source"
+            aria-label="Source"
+            value={acquisitionSource}
+            onChange={(e) => setAcquisitionSource(e.target.value)}
+          >
+            <option value="public-site">Website</option>
+            <option value="homepage">Homepage</option>
+            <option value="pilot-page">Pilot Page</option>
+          </select>
         </div>
       </div>
 
-      {/* Step 3: Project Summary + 1-Click Inspiration Chips */}
+      {/* Project Summary + 1-Click Chips */}
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <label
             htmlFor="pilot-project"
-            className="block text-xs font-mono uppercase text-[#1F2440] font-semibold"
+            className="text-xs font-mono uppercase text-[#141833] font-semibold"
           >
-            {isFr
-              ? "Projet client direct envisagé pour le pilote *"
-              : "Intended direct-client project for pilot *"}
+            {isFr ? "Prochaine mission à sécuriser *" : "Next project to secure *"}
           </label>
-          <span className="text-[11px] font-mono tabular-nums text-[#6B7290]">
-            {projectValid
-              ? isFr
-                ? "✓ Description prête"
-                : "✓ Summary ready"
-              : isFr
-                ? "Exemples rapides ci-dessous"
-                : "Quick examples below"}
-          </span>
-        </div>
-
-        <div className="flex flex-wrap gap-1.5">
-          {PROJECT_TEMPLATES.map((tpl) => (
-            <button
-              key={tpl.labelEn}
-              type="button"
-              onClick={() => {
-                setIntendedProjectSummary(isFr ? tpl.textFr : tpl.textEn);
-                if (error) setError(null);
-              }}
-              className="px-2.5 py-1 text-[11px] font-mono bg-[#FAF6F0] hover:bg-[#E0D7C9]/60 border border-[#1F2440]/20 text-[#1F2440] rounded-sm transition-colors"
-            >
-              + {isFr ? tpl.labelFr : tpl.labelEn}
-            </button>
-          ))}
+          <div className="flex flex-wrap gap-1.5">
+            {PROJECT_TEMPLATES.map((tpl) => (
+              <button
+                key={tpl.labelEn}
+                type="button"
+                onClick={() => {
+                  setIntendedProjectSummary(isFr ? tpl.textFr : tpl.textEn);
+                  if (error) setError(null);
+                }}
+                className="px-2.5 py-1 text-[11px] font-mono bg-[#141833]/[0.05] hover:bg-[#635BFF]/12 text-[#141833] rounded-full transition-colors"
+              >
+                + {isFr ? tpl.labelFr : tpl.labelEn}
+              </button>
+            ))}
+          </div>
         </div>
 
         <textarea
@@ -645,7 +490,7 @@ export function PilotSignupForm({
           name="intendedProjectSummary"
           data-testid="pilot-project"
           required
-          rows={3}
+          rows={2}
           value={intendedProjectSummary}
           onBlur={() => setTouched((t) => ({ ...t, project: true }))}
           onChange={(e) => {
@@ -654,19 +499,19 @@ export function PilotSignupForm({
           }}
           placeholder={
             isFr
-              ? "Ex. Refonte d'identité visuelle à 12 000 € avec acompte de 30 % et 3 jalons..."
-              : "E.g. €12,000 brand identity redesign with 30% acompte across 3 milestones..."
+              ? "Ex. Identité visuelle 12 000 € avec acompte 30 % en 3 jalons..."
+              : "E.g. €12,000 brand redesign with 30% acompte across 3 milestones..."
           }
-          className={`w-full px-3.5 py-2.5 border text-sm rounded-sm bg-white transition-colors ${
+          className={`w-full px-3.5 py-2.5 border text-sm bg-white ${
             touched.project && !projectValid
-              ? "border-[#E85D3D] bg-[#E85D3D]/5"
-              : "border-[#1F2440]/30 focus:border-[#1F2440]"
+              ? "border-[#FF5436]"
+              : "border-[#141833]/15"
           }`}
         />
       </div>
 
-      {/* Explicit GDPR Consent */}
-      <label className="flex items-start gap-3 p-3.5 bg-[#FAF6F0] border border-[#1F2440]/15 rounded-sm text-xs text-[#1F2440] cursor-pointer hover:border-[#1F2440]/35 transition-colors">
+      {/* Concise GDPR Consent */}
+      <label className="flex items-start gap-3 p-3.5 rounded-xl bg-[#141833]/[0.03] border border-[#141833]/10 text-xs text-[#141833] cursor-pointer hover:border-[#635BFF]/35">
         <input
           type="checkbox"
           name="consentGiven"
@@ -676,70 +521,59 @@ export function PilotSignupForm({
             setConsentGiven(e.target.checked);
             if (error) setError(null);
           }}
-          className="mt-0.5 h-4 w-4 accent-[#1F2440]"
+          className="mt-0.5 h-4 w-4 accent-[#635BFF]"
         />
-        <span className="leading-relaxed">
+        <span>
           {isFr ? (
             <>
-              J&apos;accepte que Tango traite ces informations uniquement pour
-              évaluer ma candidature à la cohorte pilote conformément à la{" "}
+              J&apos;accepte le traitement de ma candidature pilote (zéro facturation) selon la{" "}
               <Link
                 href="/confidentialite"
-                className="underline underline-offset-2 font-medium hover:text-[#E85D3D]"
+                className="underline font-medium text-[#635BFF]"
               >
-                politique de confidentialité
+                politique RGPD
               </Link>
-              . Aucun prélèvement ni ouverture de compte bancaire n&apos;est
-              déclenché par ce formulaire.
+              .
             </>
           ) : (
             <>
-              I agree that Tango may process this information solely to evaluate
-              my pilot cohort application in accordance with the{" "}
+              I consent to pilot evaluation processing (zero billing) under the{" "}
               <Link
                 href="/en/privacy"
-                className="underline underline-offset-2 font-medium hover:text-[#E85D3D]"
+                className="underline font-medium text-[#635BFF]"
               >
                 privacy policy
               </Link>
-              . Submitting this form triggers zero billing or live account
-              creation.
+              .
             </>
           )}
         </span>
       </label>
 
-      <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <button
           type="submit"
           data-testid="pilot-submit-btn"
           disabled={submitting}
-          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3 bg-[#E85D3D] hover:bg-[#d14c2d] disabled:opacity-60 text-[#FAF6F0] text-sm font-medium rounded-sm transition-colors"
+          className="tango-btn-press tango-btn-coral w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 disabled:opacity-60 text-sm font-semibold !rounded-full"
         >
-          {submitting && (
-            <span
-              className="inline-block w-3.5 h-3.5 border-2 border-[#FAF6F0]/40 border-t-[#FAF6F0] rounded-full animate-spin"
-              aria-hidden="true"
-            />
-          )}
           <span>
             {submitting
               ? isFr
-                ? "Enregistrement de la candidature..."
-                : "Recording application..."
+                ? "Enregistrement..."
+                : "Submitting..."
               : isFr
-                ? "Valider ma demande d'accès pilote →"
-                : "Submit pilot application →"}
+                ? "Demander mon accès pilote"
+                : "Request pilot access"}
           </span>
+          <ArrowRight className="w-4 h-4" />
         </button>
 
         <Link
           href={isFr ? "/sandbox" : "/en/sandbox"}
-          className="text-[11px] font-mono text-[#6B7290] hover:text-[#1F2440] underline underline-offset-4"
+          className="text-xs font-mono text-[#635BFF] hover:underline"
         >
-          {isFr
-            ? "Essai immédiat sans attente dans le Sandbox →"
-            : "Try Tango immediately in the Sandbox →"}
+          {isFr ? "Ou tester le Sandbox en 1 clic →" : "Or try Sandbox in 1 click →"}
         </Link>
       </div>
     </form>

@@ -43,7 +43,7 @@ function StepNodeIndicator({
   if (status === "completed") {
     return (
       <span
-        className={`${boxSize} rounded-full bg-emerald-800 text-[#FAF6F0] border border-emerald-800 inline-flex items-center justify-center font-mono shrink-0 transition-colors`}
+        className={`${boxSize} rounded-full bg-[#10B981] text-white border border-[#10B981] shadow-sm inline-flex items-center justify-center font-mono shrink-0 transition-colors`}
       >
         <Check className={iconSize} strokeWidth={2.5} aria-hidden="true" />
       </span>
@@ -53,7 +53,7 @@ function StepNodeIndicator({
   if (status === "current") {
     return (
       <span
-        className={`${boxSize} rounded-full bg-[#E85D3D] text-[#FAF6F0] border-2 border-[#E85D3D] ring-4 ring-[#E85D3D]/15 inline-flex items-center justify-center font-mono font-bold shrink-0 transition-all`}
+        className={`${boxSize} rounded-full bg-gradient-to-br from-[#FF5436] to-[#FF8A4C] text-white border-2 border-[#FF5436] ring-4 ring-[#FF5436]/15 inline-flex items-center justify-center font-mono font-bold shrink-0 transition-all`}
       >
         {index + 1}
       </span>
@@ -186,14 +186,14 @@ export function MilestoneStepper({
           const isCompleted = step.status === "completed";
 
           const cardTone = isCurrent
-            ? "bg-white border-[#E85D3D] shadow-sm"
+            ? "bg-white border-[#FF5436] shadow-md ring-2 ring-[#FF5436]/10"
             : isCompleted
-              ? "bg-white/90 border-[#1F2440]/25"
+              ? "bg-white/95 border-[#10B981]/35"
               : step.status === "danger"
-                ? "bg-[#E85D3D]/5 border-[#E85D3D]/50"
+                ? "bg-[#FF5436]/5 border-[#FF5436]/45"
                 : step.status === "warning"
-                  ? "bg-[#F2B880]/15 border-[#E85D3D]/35"
-                  : "bg-[#FAF6F0]/70 border-[#1F2440]/15";
+                  ? "bg-[#FF9F5A]/15 border-[#FF9F5A]/45"
+                  : "bg-white/60 border-[#141833]/10";
 
           const inner = (
             <div className="flex items-start gap-3 w-full">
@@ -242,15 +242,15 @@ export function MilestoneStepper({
                 <button
                   type="button"
                   onClick={() => onStepClick(idx, step)}
-                  className={`tango-btn-press w-full h-full text-left border rounded-sm ${
+                  className={`tango-btn-press w-full h-full text-left border rounded-xl ${
                     size === "sm" ? "p-2.5" : "p-3.5"
-                  } transition-all hover:border-[#1F2440]/60 ${cardTone}`}
+                  } transition-all hover:border-[#635BFF]/45 ${cardTone}`}
                 >
                   {inner}
                 </button>
               ) : (
                 <div
-                  className={`h-full border rounded-sm ${
+                  className={`h-full border rounded-xl ${
                     size === "sm" ? "p-2.5" : "p-3.5"
                   } transition-colors ${cardTone}`}
                 >

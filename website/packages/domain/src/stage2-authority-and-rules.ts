@@ -370,8 +370,43 @@ export function assertMakerCheckerSeparation(params: {
 // -----------------------------------------------------------------------------
 
 export const STATUTORY_RECOVERY_INDEMNITY_CENTS = 4_000; // €40.00 (Art. L. 441-10 / D. 441-5 C. com.)
-export const DEFAULT_BCE_REFINANCING_RATE_BPS = 315; // 3.15% reference rate (configurable, never LLM-invented)
+/**
+ * Semester-indexed ECB Main Refinancing Operations (MRO) reference rates in bps,
+ * per Art. L. 441-10 C. com. (rate in force on Jan 1 for H1 and July 1 for H2):
+ * - H2 2026 (rate in force 2026-07-01): 2.40% -> 12.40% default annual penalty rate
+ * - H1 2027 (ECB hike to 2.90% effective 2026-12-23, in force 2027-01-01): 2.90% -> 12.90%
+ */
+export const ECB_MRO_SEMESTER_RATES_BPS = {
+  "2026-H1": 215,
+  "2026-H2": 240,
+  "2027-H1": 290,
+} as const;
+export const DEFAULT_BCE_REFINANCING_RATE_BPS =
+  ECB_MRO_SEMESTER_RATES_BPS["2026-H2"]; // 2.40% H2 2026 statutory baseline (never LLM-invented)
 export const STATUTORY_MARGIN_ABOVE_BCE_BPS = 1_000; // +10 percentage points
+export const STATUTORY_B2B_LEGAL_FLOOR_H2_2026_BPS = 825; // 3 x 2.75% legal interest rate (H2 2026)
+
+/**
+ * Resolves the applicable French statutory ECB MRO refinancing rate (Art. L. 441-10 C. com.)
+ * for the semester containing `calculationDateIso`.
+ */
+export function resolveStatutoryBceRefinancingRateBps(
+  calculationDateIso: string
+): number {
+  const year = Number.parseInt(calculationDateIso.slice(0, 4), 10);
+  const month = Number.parseInt(calculationDateIso.slice(5, 7), 10);
+  if (!Number.isFinite(year) || !Number.isFinite(month)) {
+    return DEFAULT_BCE_REFINANCING_RATE_BPS;
+  }
+  const semesterKey = `${year}-${month <= 6 ? "H1" : "H2"}` as keyof typeof ECB_MRO_SEMESTER_RATES_BPS;
+  if (semesterKey in ECB_MRO_SEMESTER_RATES_BPS) {
+    return ECB_MRO_SEMESTER_RATES_BPS[semesterKey];
+  }
+  if (year >= 2027) {
+    return ECB_MRO_SEMESTER_RATES_BPS["2027-H1"];
+  }
+  return DEFAULT_BCE_REFINANCING_RATE_BPS;
+}
 
 export interface StatutoryLatePaymentInput {
   principalDueCents: number;
@@ -415,7 +450,9 @@ export function calculateStatutoryLatePaymentFigures(
   const rawDays = Math.floor((calcMs - dueMs) / (24 * 60 * 60 * 1000));
   const daysOverdue = Math.max(0, rawDays);
   const isOverdue = daysOverdue > 0;
-  const bceRate = input.bceRefinancingRateBps ?? DEFAULT_BCE_REFINANCING_RATE_BPS;
+  const bceRate =
+    input.bceRefinancingRateBps ??
+    resolveStatutoryBceRefinancingRateBps(input.calculationDateIso);
   const appliedAnnualPenaltyRateBps = bceRate + STATUTORY_MARGIN_ABOVE_BCE_BPS;
 
   if (!isOverdue) {

@@ -122,7 +122,7 @@ export default async function SequestresListPage() {
           </div>
           <Link
             href="/app/sequestres/new"
-            className="tango-btn-press inline-flex items-center gap-2 px-5 py-2.5 bg-[#E85D3D] hover:bg-[#d14c2d] text-[#FAF6F0] text-sm font-medium rounded-sm shadow-sm transition-colors"
+            className="tango-btn-press inline-flex items-center gap-2 px-5 py-2.5 bg-[#E85D3D] hover:bg-[#d14c2d] text-[#FAF6F0] text-sm font-medium rounded-full shadow-sm transition-colors"
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
             <span>{isFr ? "+ Nouveau séquestre" : "+ New séquestre"}</span>

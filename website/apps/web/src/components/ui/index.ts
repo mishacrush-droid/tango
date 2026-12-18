@@ -25,3 +25,14 @@ export {
   ConfirmDialog,
   type ConfirmDialogProps,
 } from "./ConfirmDialog";
+
+export {
+  MotionProvider,
+  RevealOnScroll,
+  BentoHoverCard,
+  AnimatedCurrency,
+  AnimatedSegmentedTabs,
+  AnimatePresence,
+  motion,
+  type SegmentedTabOption,
+} from "./MotionPrimitives";

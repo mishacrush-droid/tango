@@ -4,7 +4,7 @@ import { PublicPricingView } from "@/components/PublicMarketingContent";
 export const metadata: Metadata = {
   title: "Pricing & Interactive Fee Calculator — Tango Séquestre",
   description:
-    "Free up to €1,000. Trust-priced tiers declining from 4.9% (New) to 2.9% (Proven) and 1.9% capped at €990 (Trusted).",
+    "No subscription (€0/mo) and no free tier. Flat 4.9% excl. VAT per milestone tranche (min €9 excl. VAT, no cap) + 20% VAT, with MVP AI workflow tools included.",
 };
 
 export default function EnPricingPage() {

@@ -51,6 +51,28 @@ const envSchema = z.object({
   LEDGER_CHART_VERSION: z
     .enum(["CHART_V1_STAGE1_MIRROR", "CHART_V2_PRODUCTION_DRAFT"])
     .default("CHART_V1_STAGE1_MIRROR"),
+
+  // Lemonway REST API v2 Sandbox & Hybrid Demo Configuration
+  LEMONWAY_API_BASE_URL: z
+    .string()
+    .default("https://sandbox-api.lemonway.fr"),
+  LEMONWAY_WEBKIT_BASE_URL: z
+    .string()
+    .default("https://sandbox-webkit.lemonway.fr"),
+  LEMONWAY_ENV_NAME: z.string().optional().default("tango-sandbox"),
+  LEMONWAY_BASIC_API_KEY: z.string().optional().default(""),
+  LEMONWAY_MERCHANT_SC_ACCOUNT_ID: z.string().default("SC"),
+  LEMONWAY_DEFAULT_PSU_IP: z.string().default("127.0.0.1"),
+  LEMONWAY_PROXY_URL: z.string().optional().default(""),
+  LEMONWAY_USE_LOCAL_EMULATOR: boolFromEnv("true"),
+  LEMONWAY_HYBRID_SANDBOX_ENABLED: boolFromEnv("true"),
+  LEMONWAY_WEBHOOK_TOKEN: z.string().optional().default(""),
+  LEMONWAY_ALLOWED_IPS: z.string().optional().default(""),
+  CARD_MAX_PER_INTENT_CENTS: z.coerce.number().int().positive().default(300_000),
+  DEADLINE_AUTO_RELEASE_ENABLED: boolFromEnv("false"),
+  FRANCE_ONLY_B2B_ENABLED: boolFromEnv("true"),
+  D_PSP_001_SANDBOX_APPROVED: boolFromEnv("false"),
+  D_FEE_001_SANDBOX_APPROVED: boolFromEnv("false"),
   STORAGE_DRIVER: z.enum(["local", "s3_compatible"]).default("local"),
   STORAGE_LOCAL_DIR: z.string().default(".data/storage"),
   S3_ENDPOINT: z.string().optional().default(""),

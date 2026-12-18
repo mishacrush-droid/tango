@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
@@ -30,7 +31,7 @@ import {
   formatDateTimeLocale,
   formatEurCents,
   StatusBadge,
-  TangoLoopMark,
+  TangoLogo,
 } from "@tango/ui";
 import {
   CopyButton,
@@ -113,13 +114,11 @@ export function ClientGuestWorkspace({
   const clientOrgName =
     client?.companyName || client?.name || (isEn ? "Client Guest" : "Client Invité");
 
-  // Protection card collapsible state (open by default prior to acceptance)
   const [protectionOpen, setProtectionOpen] = useState<boolean>(
     !currentVersion?.acceptedAt
   );
   const [showVersionHistory, setShowVersionHistory] = useState<boolean>(false);
 
-  // Acceptance form state
   const [acceptedByName, setAcceptedByName] = useState(
     client?.name ?? "Marc Lefèvre"
   );
@@ -128,7 +127,6 @@ export function ClientGuestWorkspace({
   );
   const [explicitCheckbox, setExplicitCheckbox] = useState(false);
 
-  // Change request & dispute states
   const [changeReasonByMs, setChangeReasonByMs] = useState<
     Record<string, string>
   >({});
@@ -152,6 +150,21 @@ export function ClientGuestWorkspace({
   const [pendingActionKey, setPendingActionKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [showLwTestCards, setShowLwTestCards] = useState(false);
+  const [lwVibanState, setLwVibanState] = useState<{
+    intentId: string;
+    escrowWalletId: string;
+    grossChargeCents: number;
+    principalAmountCents: number;
+    clientFeeShareTtcCents: number;
+    instructions: {
+      iban: string;
+      bic: string;
+      beneficiaryName: string;
+      reference: string;
+      bankName?: string | null;
+    };
+  } | null>(null);
 
   const callClientApi = async (
     payload: Record<string, unknown>,
@@ -216,10 +229,87 @@ export function ClientGuestWorkspace({
       toast.success(
         isEn ? `Agreement v${seq.currentVersion} signed` : `Accord v${seq.currentVersion} accepté`,
         isEn
-          ? "You can now proceed to simulated milestone funding."
+          ? "You can now proceed to milestone funding."
           : "Vous pouvez maintenant procéder au provisionnement sécurisé."
       );
     }
+  };
+
+  const handleLemonwayCardWebKit = async () => {
+    const res = await callClientApi(
+      {
+        action: "create_lemonway_funding",
+        rail: "CARD_CB",
+        locale,
+      },
+      "lemonway:CARD_CB"
+    );
+    if (res && typeof res.hostedRedirectUrl === "string") {
+      window.location.assign(res.hostedRedirectUrl);
+    }
+  };
+
+  const handleLemonwayVirtualIban = async () => {
+    const res = await callClientApi(
+      {
+        action: "create_lemonway_funding",
+        rail: "SEPA_CREDIT_TRANSFER",
+        locale,
+      },
+      "lemonway:SEPA_CREDIT_TRANSFER"
+    );
+    if (res && res.bankTransferInstructions) {
+      const instr = res.bankTransferInstructions as {
+        iban: string;
+        bic: string;
+        beneficiaryName: string;
+        reference: string;
+        bankName?: string | null;
+      };
+      setLwVibanState({
+        intentId: String(res.intentId),
+        escrowWalletId: String(res.escrowWalletId),
+        grossChargeCents: Number(res.grossChargeCents ?? 0),
+        principalAmountCents: Number(res.principalAmountCents ?? 0),
+        clientFeeShareTtcCents: Number(res.clientFeeShareTtcCents ?? 0),
+        instructions: instr,
+      });
+      const msg = isEn
+        ? `Dedicated Lemonway Virtual IBAN (${instr.iban}) issued for safeguarded transfer.`
+        : `IBAN virtuel dédié Lemonway (${instr.iban}) émis pour ce séquestre.`;
+      setFeedback(msg);
+      toast.success("Lemonway Sandbox · Virtual IBAN", msg);
+    }
+  };
+
+  const handleSimulateLemonwayWireArrival = async () => {
+    if (!lwVibanState) return;
+    const res = await callClientApi(
+      {
+        action: "simulate_lemonway_wire_arrival",
+        intentId: lwVibanState.intentId,
+      },
+      "lemonway:simulate_wire"
+    );
+    if (res) {
+      setLwVibanState(null);
+      const msg = isEn
+        ? "Incoming SEPA wire settled via signed Lemonway Sandbox webhook (NotifCategory 10)."
+        : "Réception du virement SEPA confirmée par webhook signé Lemonway Sandbox (Catégorie 10).";
+      setFeedback(msg);
+      toast.success("Lemonway Sandbox", msg);
+    }
+  };
+
+  const handleSyncLemonwayFunding = async () => {
+    if (!lwVibanState) return;
+    await callClientApi(
+      {
+        action: "sync_lemonway_funding",
+        intentId: lwVibanState.intentId,
+      },
+      "lemonway:sync_wire"
+    );
   };
 
   const handleSimulateFunding = async (scenario: FundingScenario) => {
@@ -243,8 +333,8 @@ export function ClientGuestWorkspace({
         toast.warning(
           isEn ? `Scenario ${scenario} recorded` : `Scénario ${scenario} enregistré`,
           isEn
-            ? "No ledger entry posted — you can retry with a succeeding rail anytime."
-            : "Aucune écriture comptable générée — vous pouvez relancer un règlement valide."
+            ? "No ledger entry posted — retry anytime."
+            : "Aucune écriture comptable générée — relancez un règlement valide."
         );
       } else {
         toast.success(
@@ -285,8 +375,8 @@ export function ClientGuestWorkspace({
     );
     if (res) {
       const msg = isEn
-        ? `Milestone ${orderIndex} approved and simulated release confirmed.`
-        : `Jalon ${orderIndex} approuvé et instruction de libération simulée confirmée.`;
+        ? `Milestone ${orderIndex} approved and release confirmed.`
+        : `Jalon ${orderIndex} approuvé et instruction de libération confirmée.`;
       setFeedback(msg);
       toast.success(
         isEn
@@ -419,7 +509,9 @@ export function ClientGuestWorkspace({
             : "upcoming";
     const step4Status: StepStatus = isCompleted
       ? "completed"
-      : releasedMilestonesCount > 0 && submittedMilestones.length === 0 && !hasPendingFunding
+      : releasedMilestonesCount > 0 &&
+          submittedMilestones.length === 0 &&
+          !hasPendingFunding
         ? "current"
         : "upcoming";
 
@@ -432,59 +524,59 @@ export function ClientGuestWorkspace({
             ? `Signed v${seq.currentVersion} (${currentVersion?.acceptedByName ?? "Client"})`
             : `Signé v${seq.currentVersion} (${currentVersion?.acceptedByName ?? "Client"})`
           : isEn
-            ? `Explicit consent on v${seq.currentVersion} scope`
-            : `Validation explicite de la v${seq.currentVersion}`,
+            ? `Consent on v${seq.currentVersion}`
+            : `Validation de la v${seq.currentVersion}`,
         meta: `v${seq.currentVersion}`,
         status: step1Status,
       },
       {
         id: "secure-funding",
-        label: isEn ? "2. Secured Funding" : "2. Financement sécurisé",
+        label: isEn ? "2. Secured Funding" : "2. Financement",
         sublabel: hasPendingFunding
           ? isEn
-            ? `Next tranche: ${formatEurCents(bundle.nextFundingRequest!.amountCents, locale)}`
-            : `Tranche attendue : ${formatEurCents(bundle.nextFundingRequest!.amountCents, locale)}`
+            ? `Next: ${formatEurCents(bundle.nextFundingRequest!.amountCents, locale)}`
+            : `Tranche : ${formatEurCents(bundle.nextFundingRequest!.amountCents, locale)}`
           : fundedCents > 0
             ? isEn
-              ? "Milestones ring-fenced in ledger"
-              : "Fonds alloués aux jalons"
+              ? "Ring-fenced in ledger"
+              : "Alloué aux jalons"
             : isEn
-              ? "Awaiting agreement signature"
-              : "Après signature de l'accord",
+              ? "After signature"
+              : "Après signature",
         meta: formatEurCents(fundedCents, locale),
         status: step2Status,
       },
       {
         id: "deliverable-review",
-        label: isEn ? "3. Deliverable Review" : "3. Revue des livrables",
+        label: isEn ? "3. Deliverable Review" : "3. Revue livrables",
         sublabel: bundle.isDisputed
           ? isEn
-            ? "Frozen pending human mediation"
-            : "Gel conservatoire · Médiation humaine"
+            ? "Frozen · Human mediation"
+            : "Gel · Médiation humaine"
           : submittedMilestones.length > 0
             ? isEn
-              ? `${submittedMilestones.length} deliverable(s) awaiting your sign-off`
-              : `${submittedMilestones.length} livrable(s) en attente de votre validation`
+              ? `${submittedMilestones.length} awaiting review`
+              : `${submittedMilestones.length} livrable(s) à valider`
             : isCompleted
               ? isEn
-                ? "All acceptance criteria verified"
-                : "Tous les critères ont été validés"
+                ? "All criteria verified"
+                : "Critères validés"
               : isEn
-                ? `Submitted by ${studioName}`
-                : `Dépôt des preuves par ${studioName}`,
+                ? `By ${studioName}`
+                : `Par ${studioName}`,
         meta: `${reviewedOrReleasedCount}/${bundle.milestones.length}`,
         status: step3Status,
       },
       {
         id: "milestone-release",
-        label: isEn ? "4. Milestone Release" : "4. Déblocage des jalons",
+        label: isEn ? "4. Milestone Release" : "4. Déblocage",
         sublabel: isCompleted
           ? isEn
-            ? "100% settled with balanced ledger"
-            : "Mission clôturée · Écritures équilibrées"
+            ? "100% settled"
+            : "Mission clôturée"
           : isEn
-            ? "Released strictly upon your approval"
-            : "Déblocage uniquement sur votre accord",
+            ? "Upon your approval"
+            : "Sur votre accord",
         meta: `${releasedMilestonesCount}/${bundle.milestones.length}`,
         status: step4Status,
       },
@@ -513,8 +605,8 @@ export function ClientGuestWorkspace({
         badge: isEn ? "Dispute Freeze Active" : "Gel Conservatoire Actif",
         tone: "danger" as const,
         text: isEn
-          ? "A milestone dispute is open. Disputed funds remain frozen until a human Tango Operations analyst issues a documented decision."
-          : "Un litige est ouvert sur cette mission. Les fonds du jalon concerné restent gelés jusqu'à la décision motivée d'un analyste humain Tango Opérations.",
+          ? "Disputed milestone funds remain frozen until a human Tango Operations analyst issues a documented decision."
+          : "Les fonds du jalon contesté restent gelés jusqu'à la décision motivée d'un analyste humain Tango Opérations.",
         targetId: "section-dispute",
       };
     }
@@ -525,11 +617,11 @@ export function ClientGuestWorkspace({
         text:
           seq.currentVersion > 1
             ? isEn
-              ? `${studioName} published updated Agreement Version v${seq.currentVersion}. Review the revised scope below and confirm your explicit acceptance.`
-              : `${studioName} a publié une mise à jour contractuelle (Version v${seq.currentVersion}). Vérifiez le périmètre révisé ci-dessous et confirmez votre acceptation.`
+              ? `${studioName} published updated Agreement v${seq.currentVersion}. Review the revised scope and confirm acceptance.`
+              : `${studioName} a publié la Version v${seq.currentVersion}. Vérifiez le périmètre révisé et confirmez votre accord.`
             : isEn
-              ? `Review the scope, milestones, and acceptance criteria proposed by ${studioName}, then sign Agreement v${seq.currentVersion} below.`
-              : `Vérifiez le périmètre, l'échéancier et les critères binaires proposés par ${studioName}, puis validez l'accord v${seq.currentVersion} ci-dessous.`,
+              ? `Review the scope, milestones, and binary criteria proposed by ${studioName}, then accept v${seq.currentVersion}.`
+              : `Vérifiez le périmètre, l'échéancier et les critères proposés par ${studioName}, puis acceptez la v${seq.currentVersion}.`,
         targetId: "section-acceptance",
       };
     }
@@ -539,8 +631,8 @@ export function ClientGuestWorkspace({
         badge: isEn ? "Action Needed · Step 3" : "Action attendue · Étape 3",
         tone: "coral" as const,
         text: isEn
-          ? `Milestone ${firstSub.orderIndex} ("${firstSub.label}") has been submitted with evidence. Review the checklist below to approve release or request revisions.`
-          : `Le Jalon ${firstSub.orderIndex} (« ${firstSub.label} ») a été soumis avec ses preuves. Vérifiez les critères ci-dessous pour approuver la libération ou demander des ajustements.`,
+          ? `Milestone ${firstSub.orderIndex} ("${firstSub.label}") is ready for review. Approve release or request targeted revisions.`
+          : `Le Jalon ${firstSub.orderIndex} (« ${firstSub.label} ») est prêt pour revue. Approuvez la libération ou demandez un ajustement.`,
         targetId: "section-milestones",
       };
     }
@@ -549,8 +641,8 @@ export function ClientGuestWorkspace({
         badge: isEn ? "Action Needed · Step 2" : "Action attendue · Étape 2",
         tone: "navy" as const,
         text: isEn
-          ? `Fund the scheduled tranche of ${formatEurCents(bundle.nextFundingRequest.amountCents, locale)} using the deterministic Card/SEPA simulator below.`
-          : `Provisionnez la tranche prévue de ${formatEurCents(bundle.nextFundingRequest.amountCents, locale)} via le simulateur déterministe Carte / SEPA ci-dessous.`,
+          ? `Fund the scheduled tranche of ${formatEurCents(bundle.nextFundingRequest.amountCents, locale)} via Card or SEPA below.`
+          : `Provisionnez la tranche prévue de ${formatEurCents(bundle.nextFundingRequest.amountCents, locale)} par Carte ou SEPA ci-dessous.`,
         targetId: "section-funding",
       };
     }
@@ -559,8 +651,8 @@ export function ClientGuestWorkspace({
         badge: isEn ? "Agreement Completed" : "Mission Clôturée",
         tone: "emerald" as const,
         text: isEn
-          ? "All milestones have been reviewed, approved, and settled. You can download the immutable JSON audit snapshot anytime."
-          : "Tous les jalons ont été validés et libérés en partie double. Vous pouvez télécharger l'instantané JSON certifié à tout moment.",
+          ? "All milestones are verified and settled. Download the immutable JSON snapshot anytime."
+          : "Tous les jalons sont validés et libérés. Téléchargez l'instantané JSON immuable à tout moment.",
         targetId: "section-audit",
       };
     }
@@ -568,8 +660,8 @@ export function ClientGuestWorkspace({
       badge: isEn ? "Funds Protected · In Progress" : "Fonds Protégés · En cours",
       tone: "navy" as const,
       text: isEn
-        ? `No action required right now. ${studioName} is preparing the next deliverable; you will review evidence here before any release.`
-        : `Aucune action requise de votre part pour l'instant. ${studioName} prépare le prochain livrable ; vous vérifierez les preuves ici avant tout déblocage.`,
+        ? `No action required right now. ${studioName} is preparing the next deliverable.`
+        : `Aucune action requise pour l'instant. ${studioName} prépare le prochain livrable.`,
       targetId: "section-milestones",
     };
   }, [
@@ -596,39 +688,30 @@ export function ClientGuestWorkspace({
     : "—";
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAF6F0] text-[#1F2440]">
+    <div className="min-h-screen flex flex-col bg-[#FFFDF9] text-[#141833]">
       <TestModeWorkspaceBar locale={locale} />
 
-      {/* Calm, High-Trust Bilateral Header */}
-      <header className="bg-white/95 backdrop-blur-sm border-b border-[#1F2440]/15 sticky top-0 z-30 shadow-[0_1px_2px_rgba(31,36,64,0.04)]">
+      {/* Glassmorphic High-Trust Bilateral Header */}
+      <header className="tango-glass border-b border-[#141833]/10 sticky top-0 z-30">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <TangoLoopMark variant="light" className="w-8 h-6 shrink-0" />
+          <div className="flex items-center gap-3.5 min-w-0">
+            <TangoLogo variant="light" size="sm" className="shrink-0" />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-editorial text-xl font-semibold tracking-tight text-[#1F2440]">
-                  Tango Séquestre
-                </span>
-                <span className="hidden sm:inline-flex items-center gap-1.5 font-mono text-[11px] uppercase px-2 py-0.5 bg-[#FAF6F0] border border-[#1F2440]/20 text-[#1F2440] rounded-sm truncate max-w-[220px]">
-                  <Building2 className="w-3 h-3 text-[#E85D3D] shrink-0" aria-hidden="true" />
+                <span className="hidden sm:inline-flex items-center gap-1.5 font-mono text-[11px] uppercase px-2.5 py-0.5 bg-[#FFF6ED] border border-[#EFE7DA] text-[#141833] rounded-full truncate max-w-[220px]">
+                  <Building2 className="w-3 h-3 text-[#FF5436] shrink-0" aria-hidden="true" />
                   <span className="truncate">{studioName}</span>
                 </span>
-                <span className="font-mono tabular-nums text-[11px] uppercase px-2 py-0.5 bg-[#1F2440] text-[#FAF6F0] rounded-sm">
+                <span className="font-mono tabular-nums text-[11px] uppercase px-2.5 py-0.5 bg-[#141833] text-white rounded-full">
                   v{seq.currentVersion}
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[11px] font-mono text-[#6B7290]">
-                <span className="inline-flex items-center gap-1 text-emerald-900">
-                  <Lock className="w-3 h-3 text-emerald-700" aria-hidden="true" />
+              <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[11px] font-mono text-[#5E6687]">
+                <span className="inline-flex items-center gap-1 text-emerald-800">
+                  <Lock className="w-3 h-3 text-[#10B981]" aria-hidden="true" />
                   {isEn
-                    ? "Guest Client Workspace · No account required"
-                    : "Espace Client Sécurisé · Sans création de compte"}
-                </span>
-                <span className="hidden md:inline text-[#E0D7C9]">·</span>
-                <span className="hidden md:inline text-[#6B7290]">
-                  {isEn
-                    ? "Test Mode · Sample Payment Methods"
-                    : "Mode Test · Moyens de paiement de test"}
+                    ? "Guest Client Portal · Zero account needed"
+                    : "Portail Client Invité · Sans création de compte"}
                 </span>
               </div>
             </div>
@@ -644,10 +727,10 @@ export function ClientGuestWorkspace({
                   ? "Basculer l'interface en français"
                   : "Switch workspace interface to English"
               }
-              className="tango-btn-press inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#FAF6F0] border border-[#1F2440]/25 hover:border-[#1F2440] text-xs font-mono uppercase rounded-sm transition-colors"
+              className="tango-btn-press inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#141833]/15 hover:border-[#141833]/40 text-xs font-mono uppercase rounded-full transition-colors"
             >
-              <Globe className="w-3.5 h-3.5 text-[#E85D3D]" aria-hidden="true" />
-              <span>{isEn ? "FR · Français" : "EN · English"}</span>
+              <Globe className="w-3.5 h-3.5 text-[#635BFF]" aria-hidden="true" />
+              <span>{isEn ? "FR" : "EN"}</span>
             </button>
 
             <CopyButton
@@ -657,7 +740,7 @@ export function ClientGuestWorkspace({
               variant="subtle"
               size="sm"
               label={isEn ? "Copy Link" : "Copier lien"}
-              copiedLabel={isEn ? "Link copied!" : "Lien copié !"}
+              copiedLabel={isEn ? "Copied!" : "Lien copié !"}
             />
 
             <a
@@ -665,12 +748,10 @@ export function ClientGuestWorkspace({
               data-testid="download-agreement-snapshot-btn"
               target="_blank"
               rel="noreferrer"
-              className="tango-btn-press inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#1F2440] hover:bg-[#E85D3D] text-white text-xs font-mono uppercase rounded-sm transition-colors"
+              className="tango-btn-press inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#141833] hover:bg-[#FF5436] text-white text-xs font-mono uppercase rounded-full transition-colors"
             >
               <Download className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>
-                {isEn ? "JSON Snapshot ↗" : "Instantané JSON ↗"}
-              </span>
+              <span>{isEn ? "JSON ↗" : "JSON ↗"}</span>
             </a>
           </div>
         </div>
@@ -678,7 +759,7 @@ export function ClientGuestWorkspace({
 
       <main
         id="main-content"
-        className="max-w-5xl mx-auto w-full px-4 sm:px-6 py-7 space-y-7"
+        className="max-w-5xl mx-auto w-full px-4 sm:px-6 py-7 space-y-6"
       >
         {/* Inline Action Feedback & Errors */}
         {feedback && (
@@ -705,19 +786,14 @@ export function ClientGuestWorkspace({
           aria-label={
             isEn ? "Bilateral Séquestre Journey" : "Parcours bilatéral du séquestre"
           }
-          className="bg-white border border-[#1F2440]/15 rounded-sm p-4 sm:p-5 shadow-[0_1px_2px_rgba(31,36,64,0.04)] space-y-4"
+          className="tango-bento-card p-5 sm:p-6 space-y-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-mono text-[11px] uppercase tracking-wider text-[#6B7290]">
+            <span className="font-mono text-[11px] uppercase tracking-wider text-[#635BFF] font-semibold">
               {isEn
-                ? "Your 4-Step Bilateral Journey"
-                : "Votre parcours bilatéral en 4 étapes"}
+                ? "4-Step Bilateral Séquestre"
+                : "Parcours séquestre en 4 étapes"}
             </span>
-            {isEn && (
-              <span className="text-[11px] font-mono text-[#6B7290] bg-[#FAF6F0] px-2 py-0.5 border border-[#E0D7C9] rounded-sm">
-                UI translated for international review · Signed contract snapshot governs legal terms
-              </span>
-            )}
           </div>
 
           <MilestoneStepper
@@ -739,18 +815,18 @@ export function ClientGuestWorkspace({
           />
 
           <div
-            className={`rounded-sm px-4 py-3 border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${
+            className={`rounded-2xl px-4 py-3.5 border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${
               nextActionGuidance.tone === "danger"
-                ? "bg-[#E85D3D]/10 border-[#E85D3D]/50 text-[#1F2440]"
+                ? "bg-[#FF5436]/10 border-[#FF5436]/40 text-[#141833]"
                 : nextActionGuidance.tone === "coral"
-                  ? "bg-[#FAF6F0] border-[#E85D3D]/45 text-[#1F2440]"
+                  ? "bg-[#FFF6ED] border-[#FF5436]/35 text-[#141833]"
                   : nextActionGuidance.tone === "emerald"
-                    ? "bg-emerald-950/5 border-emerald-700/30 text-emerald-950"
-                    : "bg-[#FAF6F0] border-[#1F2440]/15 text-[#1F2440]"
+                    ? "bg-[#10B981]/10 border-[#10B981]/30 text-emerald-950"
+                    : "bg-[#635BFF]/[0.06] border-[#635BFF]/20 text-[#141833]"
             }`}
           >
             <div className="space-y-0.5">
-              <span className="inline-block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#E85D3D]">
+              <span className="inline-block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#FF5436]">
                 {nextActionGuidance.badge}
               </span>
               <p className="text-xs sm:text-sm leading-relaxed">
@@ -760,7 +836,7 @@ export function ClientGuestWorkspace({
             <button
               type="button"
               onClick={() => scrollToSection(nextActionGuidance.targetId)}
-              className="tango-btn-press shrink-0 self-start sm:self-center px-3 py-1.5 bg-[#1F2440] hover:bg-[#E85D3D] text-[#FAF6F0] font-mono text-[11px] uppercase tracking-wider rounded-sm transition-colors"
+              className="tango-btn-press shrink-0 self-start sm:self-center px-3.5 py-1.5 bg-[#141833] hover:bg-[#FF5436] text-white font-mono text-[11px] uppercase tracking-wider rounded-full transition-colors"
             >
               {isEn ? "Go to step ↓" : "Voir l'étape ↓"}
             </button>
@@ -770,21 +846,21 @@ export function ClientGuestWorkspace({
         {/* Agreement Overview, Co-Branded Bilateral Identity & Financial Summary Vault */}
         <section
           id="section-agreement"
-          className="bg-white border border-[#1F2440]/20 p-6 md:p-8 rounded-sm shadow-[0_1px_2px_rgba(31,36,64,0.04)] space-y-6"
+          className="tango-bento-card p-6 md:p-8 space-y-6"
         >
           {/* Status & Bilateral Parties */}
-          <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 border-b border-[#1F2440]/15 pb-6">
+          <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 border-b border-[#141833]/10 pb-6">
             <div className="space-y-2.5">
               <div className="flex flex-wrap items-center gap-2">
                 <span
                   data-testid="client-sequestre-status"
-                  className="font-mono text-xs uppercase px-2.5 py-0.5 bg-[#1F2440] text-white rounded-sm"
+                  className="font-mono text-xs uppercase px-3 py-0.5 bg-[#141833] text-white rounded-full font-semibold"
                 >
                   {seq.status}
                 </span>
                 <span
                   data-testid="client-version-badge"
-                  className="font-mono tabular-nums text-xs uppercase px-2.5 py-0.5 border border-[#1F2440]/30 bg-[#FAF6F0] rounded-sm font-semibold"
+                  className="font-mono tabular-nums text-xs uppercase px-3 py-0.5 border border-[#141833]/20 bg-[#FFF6ED] rounded-full font-semibold"
                 >
                   Version v{seq.currentVersion}
                 </span>
@@ -801,8 +877,8 @@ export function ClientGuestWorkspace({
                   <StatusBadge
                     label={
                       isEn
-                        ? `Awaiting Client Acceptance (v${seq.currentVersion})`
-                        : `En attente de votre acceptation (v${seq.currentVersion})`
+                        ? `Awaiting Acceptance (v${seq.currentVersion})`
+                        : `En attente d'acceptation (v${seq.currentVersion})`
                     }
                     tone="warning"
                   />
@@ -815,136 +891,131 @@ export function ClientGuestWorkspace({
                 )}
               </div>
 
-              <h1 className="font-editorial text-3xl md:text-4xl leading-[1.1] tracking-tight text-[#1F2440]">
+              <h1 className="font-editorial text-3xl md:text-4xl leading-[1.1] tracking-tight text-[#141833]">
                 {seq.title}
               </h1>
-              <p className="text-sm text-[#6B7290] leading-relaxed max-w-2xl">
+              <p className="text-sm text-[#5E6687] leading-relaxed max-w-2xl">
                 {seq.description}
               </p>
 
               {/* Co-Branded Bilateral Counterparty Pill Bar */}
               <div className="pt-1 flex flex-wrap items-center gap-2 text-xs font-mono">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#FAF6F0] border border-[#E0D7C9] rounded-sm text-[#1F2440]">
-                  <span className="text-[10px] uppercase text-[#E85D3D] font-bold">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#FFF6ED] border border-[#EFE7DA] rounded-full text-[#141833]">
+                  <span className="text-[10px] uppercase text-[#FF5436] font-bold">
                     {isEn ? "Provider" : "Prestataire"}
                   </span>
                   <strong>{studioName}</strong>
                   {freelancer?.siret && (
-                    <span className="text-[#6B7290] tabular-nums">
+                    <span className="text-[#5E6687] tabular-nums">
                       · SIRET {freelancer.siret}
                     </span>
                   )}
                 </span>
-                <span className="text-[#6B7290]" aria-hidden="true">
+                <span className="text-[#5E6687]" aria-hidden="true">
                   ↔
                 </span>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#FAF6F0] border border-[#E0D7C9] rounded-sm text-[#1F2440]">
-                  <span className="text-[10px] uppercase text-[#1F2440]/70 font-bold">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#FFF6ED] border border-[#EFE7DA] rounded-full text-[#141833]">
+                  <span className="text-[10px] uppercase text-[#635BFF] font-bold">
                     {isEn ? "Client" : "Client"}
                   </span>
                   <strong>{clientOrgName}</strong>
-                  {client?.email && (
-                    <span className="text-[#6B7290]">· {client.email}</span>
-                  )}
                 </span>
               </div>
             </div>
 
-            <div className="text-left md:text-right font-mono tabular-nums space-y-1 shrink-0 bg-[#FAF6F0] border border-[#E0D7C9] p-4 rounded-sm">
-              <div className="text-[11px] uppercase tracking-wider text-[#6B7290]">
-                {isEn ? "Total Agreement (Excl. Tax)" : "Montant Total de l'Accord HT"}
+            <div className="text-left md:text-right font-mono tabular-nums space-y-1 shrink-0 bg-[#FFF6ED] border border-[#EFE7DA] p-4 rounded-2xl">
+              <div className="text-[11px] uppercase tracking-wider text-[#5E6687]">
+                {isEn ? "Total Agreement (HT)" : "Montant Total HT"}
               </div>
-              <div className="text-3xl font-bold text-[#1F2440]">
+              <div className="text-3xl font-bold text-[#141833]">
                 {formatEurCents(seq.totalAmountCents, locale)}
               </div>
-              <div className="text-xs text-[#E85D3D] font-medium">
+              <div className="text-xs text-[#FF5436] font-medium">
                 {seq.depositBps < 10000
                   ? isEn
-                    ? `${(seq.depositBps / 100).toFixed(0)}% Initial Acompte + Milestone Top-ups`
-                    : `Acompte initial ${(seq.depositBps / 100).toFixed(0)} % + Compléments par jalon`
+                    ? `${(seq.depositBps / 100).toFixed(0)}% Initial Acompte + Top-ups`
+                    : `Acompte ${(seq.depositBps / 100).toFixed(0)} % + Compléments`
                   : isEn
-                    ? "100% Upfront Milestone Funding"
-                    : "Provisionnement intégral (100 %)"}
+                    ? "100% Upfront Funding"
+                    : "Provisionnement 100 %"}
               </div>
             </div>
           </div>
 
-          {/* Balanced Financial Summary Bar (Vault Anchor Card) */}
+          {/* Balanced Financial Summary Bar (Midnight Aurora Vault Card) */}
           <div
             data-testid="client-financial-summary-bar"
-            className="bg-[#1F2440] text-[#FAF6F0] rounded-sm p-5 space-y-4 border border-[#1F2440]"
+            className="tango-aurora-card p-5 sm:p-6 space-y-4"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
-              <span className="uppercase tracking-wider text-[#F2B880] font-semibold">
+              <span className="uppercase tracking-wider text-[#FFB067] font-semibold">
                 {isEn
-                  ? "Balanced Séquestre Position · Double-Entry Ledger"
-                  : "Synthèse Financière du Séquestre · Partie Double"}
+                  ? "Balanced Séquestre Position · Double-Entry"
+                  : "Position Financière du Séquestre · Partie Double"}
               </span>
-              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-emerald-500/15 border border-emerald-400/35 text-emerald-300">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#10B981]/20 border border-[#10B981]/40 text-emerald-300">
                 <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
                 {bundle.balances.isBalanced
                   ? isEn
-                    ? "Ledger Balanced (Debits = Credits)"
-                    : "Grand Livre Équilibré (Débits = Crédits)"
+                    ? "Debits = Credits"
+                    : "Débits = Crédits"
                   : isEn
                     ? "Reconciling"
-                    : "En rapprochement"}
+                    : "Rapprochement"}
               </span>
             </div>
 
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 pt-1">
-              <div className="space-y-1 border-l-2 border-[#A8ADC4]/40 pl-3">
-                <div className="text-[11px] font-mono uppercase text-[#A8ADC4]">
+              <div className="space-y-1 border-l-2 border-white/25 pl-3">
+                <div className="text-[11px] font-mono uppercase text-[#A5AED0]">
                   {isEn ? "Total Contract" : "Total Contrat"}
                 </div>
-                <div className="font-mono tabular-nums text-xl font-bold text-[#FAF6F0]">
+                <div className="font-mono tabular-nums text-xl font-bold text-white">
                   {formatEurCents(totalContractCents, locale)}
                 </div>
-                <div className="text-[11px] font-mono text-[#A8ADC4]">
+                <div className="text-[11px] font-mono text-[#A5AED0]">
                   {bundle.milestones.length}{" "}
-                  {isEn ? "milestone(s)" : "jalon(s) contractuel(s)"}
+                  {isEn ? "milestone(s)" : "jalon(s)"}
                 </div>
               </div>
 
-              <div className="space-y-1 border-l-2 border-[#F2B880] pl-3">
-                <div className="text-[11px] font-mono uppercase text-[#F2B880]">
+              <div className="space-y-1 border-l-2 border-[#635BFF] pl-3">
+                <div className="text-[11px] font-mono uppercase text-[#A5AED0]">
                   {isEn ? "Funded" : "Provisionné"}
                 </div>
-                <div className="font-mono tabular-nums text-xl font-bold text-[#FAF6F0]">
+                <div className="font-mono tabular-nums text-xl font-bold text-white">
                   {formatEurCents(fundedCents, locale)}
                 </div>
-                <div className="text-[11px] font-mono text-[#A8ADC4]">
+                <div className="text-[11px] font-mono text-[#A5AED0]">
                   {bundle.fundingProjection}
                 </div>
               </div>
 
-              <div className="space-y-1 border-l-2 border-emerald-400 pl-3">
+              <div className="space-y-1 border-l-2 border-[#10B981] pl-3">
                 <div className="text-[11px] font-mono uppercase text-emerald-300">
                   {isEn ? "Released" : "Libéré"}
                 </div>
-                <div className="font-mono tabular-nums text-xl font-bold text-[#FAF6F0]">
+                <div className="font-mono tabular-nums text-xl font-bold text-white">
                   {formatEurCents(releasedCents, locale)}
                 </div>
-                <div className="text-[11px] font-mono text-[#A8ADC4]">
+                <div className="text-[11px] font-mono text-[#A5AED0]">
                   {refundedCents > 0
                     ? isEn
                       ? `+ ${formatEurCents(refundedCents, locale)} refunded`
                       : `+ ${formatEurCents(refundedCents, locale)} remboursé`
-                    : isEn
-                      ? `${releasedMilestonesCount}/${bundle.milestones.length} released`
-                      : `${releasedMilestonesCount}/${bundle.milestones.length} jalon(s) débloqué(s)`}
+                    : `${releasedMilestonesCount}/${bundle.milestones.length}`}
                 </div>
               </div>
 
-              <div className="space-y-1 border-l-2 border-[#E85D3D] pl-3">
-                <div className="text-[11px] font-mono uppercase text-[#F2B880]">
-                  {isEn ? "Remaining Protected" : "Restant protégé"}
+              <div className="space-y-1 border-l-2 border-[#FFB067] pl-3">
+                <div className="text-[11px] font-mono uppercase text-[#FFB067]">
+                  {isEn ? "Protected Now" : "Protégé actuellement"}
                 </div>
-                <div className="font-mono tabular-nums text-xl font-bold text-[#F2B880]">
+                <div className="font-mono tabular-nums text-xl font-bold text-[#FFB067]">
                   {formatEurCents(remainingProtectedCents, locale)}
                 </div>
-                <div className="text-[11px] font-mono text-[#A8ADC4]">
-                  {isEn ? "Ring-fenced right now" : "Cantonné actuellement"}
+                <div className="text-[11px] font-mono text-[#A5AED0]">
+                  {isEn ? "Ring-fenced" : "Cantonné"}
                 </div>
               </div>
             </div>
@@ -952,7 +1023,7 @@ export function ClientGuestWorkspace({
             {/* Proportional Visual Allocation Bar */}
             <div className="space-y-1.5 pt-1">
               <div
-                className="h-2 w-full bg-white/10 rounded-full overflow-hidden flex"
+                className="h-2.5 w-full bg-white/10 rounded-full overflow-hidden flex"
                 role="img"
                 aria-label={
                   isEn
@@ -963,34 +1034,34 @@ export function ClientGuestWorkspace({
                 {releasedPct > 0 && (
                   <div
                     style={{ width: `${releasedPct}%` }}
-                    className="bg-emerald-400 transition-all duration-300"
+                    className="bg-[#10B981] transition-all duration-300"
                   />
                 )}
                 {protectedPct > 0 && (
                   <div
                     style={{ width: `${protectedPct}%` }}
-                    className="bg-[#F2B880] transition-all duration-300"
+                    className="bg-[#FFB067] transition-all duration-300"
                   />
                 )}
                 {refundedPct > 0 && (
                   <div
                     style={{ width: `${refundedPct}%` }}
-                    className="bg-[#E85D3D] transition-all duration-300"
+                    className="bg-[#FF5436] transition-all duration-300"
                   />
                 )}
               </div>
-              <div className="flex flex-wrap items-center gap-4 text-[11px] font-mono text-[#A8ADC4]">
+              <div className="flex flex-wrap items-center gap-4 text-[11px] font-mono text-[#A5AED0]">
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                  {isEn ? "Released to Freelancer" : "Libéré au freelance"}
+                  <span className="w-2 h-2 rounded-full bg-[#10B981]" />
+                  {isEn ? "Released" : "Libéré"}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-[#F2B880]" />
-                  {isEn ? "Protected in Séquestre" : "Protégé en séquestre"}
+                  <span className="w-2 h-2 rounded-full bg-[#FFB067]" />
+                  {isEn ? "Protected" : "Protégé"}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-white/25" />
-                  {isEn ? "Remaining Unfunded" : "Reste à provisionner"}
+                  {isEn ? "Unfunded" : "Reste à provisionner"}
                 </span>
               </div>
             </div>
@@ -998,57 +1069,70 @@ export function ClientGuestWorkspace({
 
           {/* Three Scannable Counterparty / Fee / Integrity Cards */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-            <div className="p-4 bg-[#FAF6F0] border border-[#1F2440]/15 rounded-sm space-y-1.5">
-              <div className="font-mono uppercase text-[#E85D3D] font-semibold">
+            <div className="p-4 bg-[#FFF6ED]/70 border border-[#EFE7DA] rounded-2xl space-y-1.5">
+              <div className="font-mono uppercase text-[#FF5436] font-semibold">
                 {isEn ? "Freelancer Studio" : "Identité du Freelance"}
               </div>
-              <div className="font-bold text-sm text-[#1F2440]">
+              <div className="font-bold text-sm text-[#141833]">
                 {studioName}
               </div>
-              <div className="font-mono tabular-nums text-[#6B7290]">
-                SIRET : {freelancer?.siret || "—"} · KYC Simulé :{" "}
-                <strong className="text-[#1F2440]">
+              <div className="font-mono tabular-nums text-[#5E6687]">
+                SIRET : {freelancer?.siret || "—"} · KYC :{" "}
+                <strong className="text-[#141833]">
                   {freelancer?.kycStatus}
                 </strong>
               </div>
-              <div className="text-[#6B7290] leading-snug">
+              <div className="text-[#5E6687] leading-snug">
                 {freelancer?.address}
               </div>
             </div>
 
-            <div className="p-4 bg-[#FAF6F0] border border-[#1F2440]/15 rounded-sm space-y-1.5">
-              <div className="font-mono uppercase text-[#E85D3D] font-semibold">
-                {isEn
-                  ? "Provisional Fee Breakdown"
-                  : "Frais Séquestre & Répartition"}
+            <div className="p-4 bg-[#FFF6ED]/70 border border-[#EFE7DA] rounded-2xl space-y-1.5">
+              <div className="font-mono uppercase text-[#635BFF] font-semibold">
+                {isEn ? "Fee & Split" : "Frais Séquestre & Partage"}
               </div>
-              <div className="font-mono tabular-nums font-bold text-sm text-[#1F2440]">
-                {isEn ? "Estimated Fee: " : "Barème estimé : "}
-                {formatEurCents(bundle.pricing.estimatedFeeCents, locale)}
+              <div className="font-mono tabular-nums font-bold text-sm text-[#141833]">
+                {formatEurCents(bundle.pricing.estimatedFeeCents, locale)} HT ·{" "}
+                {formatEurCents(
+                  bundle.pricing.estimatedFeeTtcCents ??
+                    Math.round(bundle.pricing.estimatedFeeCents * 1.2),
+                  locale
+                )}{" "}
+                TTC
               </div>
-              <div className="font-mono tabular-nums text-[#6B7290]">
-                {isEn ? "Client: " : "Part client : "}
-                {formatEurCents(bundle.pricing.clientFeeShareCents, locale)} ·{" "}
-                {isEn ? "Freelancer: " : "Part freelance : "}
-                {formatEurCents(bundle.pricing.freelancerFeeShareCents, locale)}
+              <div className="font-mono tabular-nums text-[#5E6687]">
+                {isEn ? "Client: " : "Client : "}
+                {formatEurCents(
+                  bundle.pricing.clientFeeShareTtcCents ??
+                    bundle.pricing.clientFeeShareCents,
+                  locale
+                )}{" "}
+                · {isEn ? "Freelancer: " : "Freelance : "}
+                {formatEurCents(
+                  bundle.pricing.freelancerFeeShareTtcCents ??
+                    bundle.pricing.freelancerFeeShareCents,
+                  locale
+                )}
               </div>
-              <div className="text-[#6B7290] font-mono text-[11px]">
-                Mode : {seq.feeBearer} ·{" "}
-                {isEn
-                  ? "Calculated on total agreement value (excl. VAT)"
-                  : "Calculé sur la valeur totale HT de l'accord"}
+              <div className="text-[#5E6687] font-mono text-[11px] leading-relaxed">
+                {seq.feeBearer} · 4,9 % HT / {isEn ? "milestone" : "jalon"} (
+                <Link
+                  href={isEn ? "/en/terms" : "/cgu"}
+                  className="underline underline-offset-2 text-[#141833] hover:text-[#FF5436]"
+                >
+                  {isEn ? "Terms" : "CGU"}
+                </Link>
+                )
               </div>
             </div>
 
-            <div className="p-4 bg-[#FAF6F0] border border-[#1F2440]/15 rounded-sm space-y-1.5">
-              <div className="font-mono uppercase text-[#E85D3D] font-semibold">
-                {isEn
-                  ? "Cryptographic Contract Proof"
-                  : "Empreinte Immuable SHA-256"}
+            <div className="p-4 bg-[#FFF6ED]/70 border border-[#EFE7DA] rounded-2xl space-y-1.5">
+              <div className="font-mono uppercase text-emerald-700 font-semibold">
+                {isEn ? "SHA-256 Proof" : "Empreinte SHA-256"}
               </div>
               <div className="flex items-center justify-between gap-2">
                 <span
-                  className="font-mono tabular-nums text-xs text-[#1F2440] font-semibold"
+                  className="font-mono tabular-nums text-xs text-[#141833] font-semibold"
                   title={currentVersion?.contentHash}
                 >
                   {truncatedHash}
@@ -1059,59 +1143,56 @@ export function ClientGuestWorkspace({
                     locale={locale}
                     size="xs"
                     variant="default"
-                    label={isEn ? "Hash" : "Hash"}
+                    label="Hash"
                     copiedLabel="✓"
                   />
                 )}
               </div>
-              <p className="text-[#6B7290] leading-snug">
+              <p className="text-[#5E6687] leading-snug">
                 {isEn
-                  ? "Any scope or milestone edit creates a new numbered version requiring fresh client consent."
-                  : "Toute révision du périmètre génère une nouvelle version numérotée soumise à votre accord."}
+                  ? "Any scope revision creates a new version requiring fresh approval."
+                  : "Toute modification génère une nouvelle version soumise à accord."}
               </p>
             </div>
           </div>
 
           {/* Deliverable Scope & Optional Version History */}
-          <div className="p-4 bg-[#FAF6F0] border border-[#1F2440]/15 rounded-sm text-xs space-y-2">
+          <div className="p-4 bg-[#FFF6ED]/50 border border-[#EFE7DA] rounded-2xl text-xs space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="font-mono uppercase text-[#6B7290] font-semibold">
+              <div className="font-mono uppercase text-[#5E6687] font-semibold">
                 {isEn
-                  ? `Contractual Deliverable Scope (Version v${seq.currentVersion})`
-                  : `Périmètre contractuel & Livrables attendus (Version v${seq.currentVersion})`}
+                  ? `Contractual Scope (v${seq.currentVersion})`
+                  : `Périmètre contractuel (v${seq.currentVersion})`}
               </div>
               {bundle.versions.length > 1 && (
                 <button
                   type="button"
                   onClick={() => setShowVersionHistory((v) => !v)}
-                  className="inline-flex items-center gap-1 font-mono text-[11px] uppercase text-[#E85D3D] hover:underline"
+                  className="inline-flex items-center gap-1 font-mono text-[11px] uppercase text-[#635BFF] hover:underline"
                 >
                   <History className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>
                     {showVersionHistory
                       ? isEn
-                        ? "Hide version history"
-                        : "Masquer l'historique des versions"
+                        ? "Hide versions"
+                        : "Masquer versions"
                       : isEn
-                        ? `Compare versions (${bundle.versions.length})`
-                        : `Voir l'historique des versions (${bundle.versions.length})`}
+                        ? `Versions (${bundle.versions.length})`
+                        : `Historique (${bundle.versions.length})`}
                   </span>
                 </button>
               )}
             </div>
-            <p className="text-sm text-[#1F2440] leading-relaxed">
+            <p className="text-sm text-[#141833] leading-relaxed">
               {seq.deliverableScope}
             </p>
-            <div className="font-mono tabular-nums text-[11px] text-[#6B7290] break-all">
-              SHA-256 (v{seq.currentVersion}) : {currentVersion?.contentHash}
-            </div>
 
             {showVersionHistory && bundle.versions.length > 1 && (
-              <div className="pt-3 mt-2 border-t border-[#1F2440]/15 space-y-2">
+              <div className="pt-3 mt-2 border-t border-[#141833]/10 space-y-2">
                 {bundle.versions.map((ver) => (
                   <div
                     key={ver.id}
-                    className="p-2.5 bg-white border border-[#E0D7C9] rounded-sm flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]"
+                    className="p-2.5 bg-white border border-[#EFE7DA] rounded-xl flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]"
                   >
                     <div>
                       <strong>Version v{ver.versionNumber}</strong> ·{" "}
@@ -1123,7 +1204,7 @@ export function ClientGuestWorkspace({
                           ? "Awaiting acceptance"
                           : "En attente d'acceptation"}
                     </div>
-                    <span className="text-[#6B7290] tabular-nums">
+                    <span className="text-[#5E6687] tabular-nums">
                       {ver.contentHash.slice(0, 12)}…
                     </span>
                   </div>
@@ -1133,44 +1214,33 @@ export function ClientGuestWorkspace({
           </div>
         </section>
 
-        {/* Reassuring Collapsible Buyer Protection Card */}
+        {/* Concise Collapsible Buyer Protection Card */}
         <section
           data-testid="client-protection-explainer"
-          className="bg-white border border-[#1F2440]/20 rounded-sm overflow-hidden shadow-[0_1px_2px_rgba(31,36,64,0.04)]"
+          className="tango-bento-card overflow-hidden"
         >
           <button
             type="button"
             aria-expanded={protectionOpen}
             onClick={() => setProtectionOpen((prev) => !prev)}
-            className="w-full px-6 py-4 flex items-center justify-between gap-4 text-left hover:bg-[#FAF6F0]/60 transition-colors"
+            className="w-full px-6 py-4 flex items-center justify-between gap-4 text-left hover:bg-[#FFF6ED]/50 transition-colors"
           >
             <div className="flex items-center gap-3">
-              <span className="w-9 h-9 rounded-sm bg-emerald-950/10 border border-emerald-700/30 text-emerald-900 inline-flex items-center justify-center shrink-0">
+              <span className="w-9 h-9 rounded-xl bg-[#10B981]/12 border border-[#10B981]/25 text-[#10B981] inline-flex items-center justify-center shrink-0">
                 <ShieldCheck className="w-5 h-5" aria-hidden="true" />
               </span>
               <div>
-                <div className="font-mono text-[11px] uppercase tracking-wider text-emerald-900 font-semibold">
-                  {isEn
-                    ? "Bilateral Buyer & Provider Protection"
-                    : "Garantie Client & Cadre Bilatéral"}
+                <div className="font-mono text-[11px] uppercase tracking-wider text-emerald-700 font-semibold">
+                  {isEn ? "Bilateral Protection" : "Garantie Bilatérale"}
                 </div>
-                <h2 className="font-editorial text-xl text-[#1F2440]">
+                <h2 className="font-editorial text-xl text-[#141833]">
                   {isEn
-                    ? "How your Tango Séquestre protection works"
-                    : "Comment fonctionne votre protection Tango Séquestre"}
+                    ? "How Tango Séquestre protects your funds"
+                    : "Comment Tango Séquestre protège vos fonds"}
                 </h2>
               </div>
             </div>
-            <span className="inline-flex items-center gap-1.5 font-mono text-xs uppercase text-[#6B7290] shrink-0">
-              <span className="hidden sm:inline">
-                {protectionOpen
-                  ? isEn
-                    ? "Collapse"
-                    : "Réduire"
-                  : isEn
-                    ? "Read details"
-                    : "Lire le détail"}
-              </span>
+            <span className="inline-flex items-center gap-1.5 font-mono text-xs uppercase text-[#5E6687] shrink-0">
               {protectionOpen ? (
                 <ChevronUp className="w-4 h-4" aria-hidden="true" />
               ) : (
@@ -1180,55 +1250,41 @@ export function ClientGuestWorkspace({
           </button>
 
           {protectionOpen && (
-            <div className="px-6 pb-6 pt-2 border-t border-[#1F2440]/10 space-y-4">
-              <p className="text-sm text-[#1F2440]/85 leading-relaxed">
-                {isEn
-                  ? "No account creation is required. Funds remain ring-fenced milestone by milestone and are released only upon your explicit approval against the agreed binary acceptance criteria — or upon documented human mediation if a disagreement arises."
-                  : "Aucun compte à créer. Vos fonds restent cantonnés jalon par jalon et ne sont débloqués qu'à votre validation explicite des critères d'acceptation convenus — ou sur décision humaine motivée en cas de désaccord."}
-              </p>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 text-xs">
-                <div className="p-3.5 bg-[#FAF6F0] border border-[#E0D7C9] rounded-sm space-y-1">
-                  <div className="font-mono uppercase font-semibold text-[#1F2440] flex items-center gap-1.5">
-                    <Lock className="w-3.5 h-3.5 text-[#E85D3D]" aria-hidden="true" />
-                    {isEn
-                      ? "1. Ring-Fenced Per Milestone"
-                      : "1. Cantonnement par jalon"}
-                  </div>
-                  <p className="text-[#6B7290] leading-relaxed">
-                    {isEn
-                      ? "Funds are ring-fenced against each milestone through an EU-licensed PSP safeguarding model—Tango never holds third-party funds on its own balance sheet."
-                      : "Les fonds sont affectés jalon par jalon selon un modèle de cantonnement auprès d'un PSP européen agréé — jamais sur le bilan de Tango."}
-                  </p>
+            <div className="px-6 pb-6 pt-3 border-t border-[#141833]/8 grid grid-cols-1 md:grid-cols-3 gap-3.5 text-xs">
+              <div className="p-3.5 bg-[#FFF6ED]/70 border border-[#EFE7DA] rounded-2xl space-y-1">
+                <div className="font-mono uppercase font-semibold text-[#141833] flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5 text-[#FF5436]" aria-hidden="true" />
+                  {isEn ? "1. Ring-Fenced" : "1. Cantonné par jalon"}
                 </div>
+                <p className="text-[#5E6687] leading-relaxed">
+                  {isEn
+                    ? "Funds are safeguarded per milestone via an EU-licensed PSP model—never on Tango's balance sheet."
+                    : "Fonds affectés jalon par jalon via un modèle PSP européen agréé — jamais sur le bilan Tango."}
+                </p>
+              </div>
 
-                <div className="p-3.5 bg-[#FAF6F0] border border-[#E0D7C9] rounded-sm space-y-1">
-                  <div className="font-mono uppercase font-semibold text-[#1F2440] flex items-center gap-1.5">
-                    <FileCheck2 className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
-                    {isEn
-                      ? "2. Release on Your Sign-Off"
-                      : "2. Déblocage sur votre accord"}
-                  </div>
-                  <p className="text-[#6B7290] leading-relaxed">
-                    {isEn
-                      ? "Before any payout, the freelancer submits verifiable deliverables and links mapped to each criterion. You approve release or request targeted revisions in one click."
-                      : "Avant tout versement, le freelance dépose ses livrables et preuves en regard de chaque critère. Vous approuvez la libération ou demandez une révision ciblée en un clic."}
-                  </p>
+              <div className="p-3.5 bg-[#FFF6ED]/70 border border-[#EFE7DA] rounded-2xl space-y-1">
+                <div className="font-mono uppercase font-semibold text-[#141833] flex items-center gap-1.5">
+                  <FileCheck2 className="w-3.5 h-3.5 text-[#10B981]" aria-hidden="true" />
+                  {isEn ? "2. Your Sign-Off" : "2. Déblocage sur accord"}
                 </div>
+                <p className="text-[#5E6687] leading-relaxed">
+                  {isEn
+                    ? "Deliverables and proofs are checked against binary criteria before you approve payout."
+                    : "Chaque livrable est déposé avec ses preuves avant votre validation de déblocage."}
+                </p>
+              </div>
 
-                <div className="p-3.5 bg-[#FAF6F0] border border-[#E0D7C9] rounded-sm space-y-1">
-                  <div className="font-mono uppercase font-semibold text-[#1F2440] flex items-center gap-1.5">
-                    <Scale className="w-3.5 h-3.5 text-[#1F2440]" aria-hidden="true" />
-                    {isEn
-                      ? "3. Human Dispute Mediation"
-                      : "3. Médiation humaine dédiée"}
-                  </div>
-                  <p className="text-[#6B7290] leading-relaxed">
-                    {isEn
-                      ? "If a blocking discrepancy occurs, opening a dispute freezes the milestone's funds immediately. Tango never allows AI to decide financial disputes — only human Operations staff review evidence."
-                      : "En cas d'écart bloquant, l'ouverture d'un litige gèle immédiatement le jalon. Aucune IA n'est autorisée à trancher : seule l'équipe humaine Opérations statue sur preuves contradictoires."}
-                  </p>
+              <div className="p-3.5 bg-[#FFF6ED]/70 border border-[#EFE7DA] rounded-2xl space-y-1">
+                <div className="font-mono uppercase font-semibold text-[#141833] flex items-center gap-1.5">
+                  <Scale className="w-3.5 h-3.5 text-[#635BFF]" aria-hidden="true" />
+                  {isEn ? "3. Human Mediation" : "3. Médiation humaine"}
                 </div>
+                <p className="text-[#5E6687] leading-relaxed">
+                  {isEn
+                    ? "Any dispute freezes the milestone immediately for 100% human Operations review."
+                    : "Tout litige gèle immédiatement le jalon pour revue 100 % humaine par nos équipes."}
+                </p>
               </div>
             </div>
           )}
@@ -1239,31 +1295,31 @@ export function ClientGuestWorkspace({
           <section
             id="section-acceptance"
             data-testid="client-acceptance-section"
-            className="bg-white border-2 border-[#E85D3D] p-6 md:p-8 rounded-sm shadow-[0_6px_18px_-6px_rgba(31,36,64,0.10)] space-y-5"
+            className="tango-bento-card border-2 border-[#FF5436] p-6 md:p-8 space-y-5"
           >
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <span className="font-mono text-xs uppercase text-[#E85D3D] font-semibold">
+                <span className="font-mono text-xs uppercase text-[#FF5436] font-semibold">
                   {isEn
-                    ? `Step 1 · Accept Agreement Version v${seq.currentVersion}`
-                    : `Étape 1 · Accepter l'accord Version v${seq.currentVersion}`}
+                    ? `Step 1 · Accept Version v${seq.currentVersion}`
+                    : `Étape 1 · Accepter la Version v${seq.currentVersion}`}
                 </span>
                 <h2 className="font-editorial text-2xl md:text-3xl mt-1">
                   {isEn
-                    ? "Explicit Acceptance of Scope, Milestones & Acceptance Criteria"
-                    : "Validation explicite du périmètre, des jalons et des critères d'acceptation"}
+                    ? "Confirm Scope & Milestone Criteria"
+                    : "Valider le périmètre et les critères d'acceptation"}
                 </h2>
               </div>
-              <span className="font-mono tabular-nums text-xs px-2.5 py-1 bg-[#FAF6F0] border border-[#E0D7C9] rounded-sm text-[#6B7290]">
+              <span className="font-mono tabular-nums text-xs px-3 py-1 bg-[#FFF6ED] border border-[#EFE7DA] rounded-full text-[#5E6687]">
                 SHA-256 : {currentVersion?.contentHash.slice(0, 10)}…
               </span>
             </div>
 
             {seq.currentVersion > 1 && (
-              <div className="p-3.5 bg-[#F2B880]/20 border border-[#E85D3D]/40 rounded-sm text-xs font-mono text-[#1F2440]">
+              <div className="p-3.5 bg-[#FFB067]/20 border border-[#FF5436]/35 rounded-2xl text-xs font-mono text-[#141833]">
                 {isEn
-                  ? `Notice: Material terms were updated in Version v${seq.currentVersion}. Previous version acceptance remains preserved in the audit log, and explicit re-acceptance is required before new funding or release.`
-                  : `Information : Les termes contractuels ont été révisés en Version v${seq.currentVersion}. Votre signature précédente reste archivée au journal d'audit, et votre validation explicite de la v${seq.currentVersion} est requise pour poursuivre.`}
+                  ? `Updated terms in v${seq.currentVersion}. Prior acceptance stays archived; please confirm v${seq.currentVersion} to continue.`
+                  : `Termes révisés en v${seq.currentVersion}. Votre accord précédent reste archivé ; confirmez la v${seq.currentVersion} pour poursuivre.`}
               </div>
             )}
 
@@ -1272,11 +1328,9 @@ export function ClientGuestWorkspace({
                 <div>
                   <label
                     htmlFor="client-accept-name"
-                    className="block text-xs font-mono uppercase mb-1.5 text-[#1F2440]"
+                    className="block text-xs font-mono uppercase mb-1.5 text-[#141833]"
                   >
-                    {isEn
-                      ? "Signatory Full Name"
-                      : "Nom complet du signataire"}
+                    {isEn ? "Signatory Full Name" : "Nom complet du signataire"}
                   </label>
                   <input
                     id="client-accept-name"
@@ -1285,17 +1339,15 @@ export function ClientGuestWorkspace({
                     data-testid="client-accept-name-input"
                     value={acceptedByName}
                     onChange={(e) => setAcceptedByName(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-white border border-[#1F2440]/30 focus:border-[#1F2440] text-sm rounded-sm"
+                    className="w-full px-4 py-2.5 bg-white border border-[#141833]/20 focus:border-[#635BFF] text-sm rounded-xl"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="client-accept-email"
-                    className="block text-xs font-mono uppercase mb-1.5 text-[#1F2440]"
+                    className="block text-xs font-mono uppercase mb-1.5 text-[#141833]"
                   >
-                    {isEn
-                      ? "Business Email Address"
-                      : "Adresse e-mail professionnelle"}
+                    {isEn ? "Business Email" : "E-mail professionnel"}
                   </label>
                   <input
                     id="client-accept-email"
@@ -1304,23 +1356,23 @@ export function ClientGuestWorkspace({
                     data-testid="client-accept-email-input"
                     value={acceptedByEmail}
                     onChange={(e) => setAcceptedByEmail(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-white border border-[#1F2440]/30 focus:border-[#1F2440] text-sm rounded-sm"
+                    className="w-full px-4 py-2.5 bg-white border border-[#141833]/20 focus:border-[#635BFF] text-sm rounded-xl"
                   />
                 </div>
               </div>
 
-              <label className="flex items-start gap-3 p-4 bg-[#FAF6F0] border border-[#1F2440]/20 hover:border-[#1F2440]/45 rounded-sm cursor-pointer text-xs leading-relaxed transition-colors">
+              <label className="flex items-start gap-3 p-4 bg-[#FFF6ED]/80 border border-[#EFE7DA] hover:border-[#141833]/35 rounded-2xl cursor-pointer text-xs leading-relaxed transition-colors">
                 <input
                   type="checkbox"
                   data-testid="client-accept-checkbox"
                   checked={explicitCheckbox}
                   onChange={(e) => setExplicitCheckbox(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 accent-[#E85D3D] shrink-0"
+                  className="mt-0.5 h-4 w-4 accent-[#FF5436] shrink-0"
                 />
                 <span>
                   {isEn
-                    ? `I explicitly accept Agreement Version v${seq.currentVersion} with ${studioName}, its milestone schedule (${formatEurCents(seq.totalAmountCents, locale)}), and its binary acceptance criteria.`
-                    : `J'accepte explicitement la version v${seq.currentVersion} de cet accord de séquestre avec ${studioName}, son échéancier (${formatEurCents(seq.totalAmountCents, locale)}) et ses critères d'acceptation binaires.`}
+                    ? `I explicitly accept Agreement Version v${seq.currentVersion} with ${studioName} (${formatEurCents(seq.totalAmountCents, locale)}) and its binary acceptance criteria.`
+                    : `J'accepte explicitement la version v${seq.currentVersion} de cet accord avec ${studioName} (${formatEurCents(seq.totalAmountCents, locale)}) et ses critères d'acceptation binaires.`}
                 </span>
               </label>
 
@@ -1329,7 +1381,7 @@ export function ClientGuestWorkspace({
                   type="submit"
                   data-testid="client-accept-submit-btn"
                   disabled={busy}
-                  className="tango-btn-press inline-flex items-center gap-2 px-6 py-3 bg-[#E85D3D] hover:bg-[#d14e30] disabled:opacity-60 text-white font-mono text-xs uppercase tracking-wider rounded-sm transition-colors"
+                  className="tango-btn-coral inline-flex items-center gap-2 px-6 py-3 disabled:opacity-60 font-mono text-xs uppercase tracking-wider rounded-full"
                 >
                   {pendingActionKey === "accept_agreement" && (
                     <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
@@ -1340,10 +1392,10 @@ export function ClientGuestWorkspace({
                       : `Accepter l'accord v${seq.currentVersion} →`}
                   </span>
                 </button>
-                <span className="text-[11px] font-mono text-[#6B7290]">
+                <span className="text-[11px] font-mono text-[#5E6687]">
                   {isEn
-                    ? "Recorded in immutable audit trail with SHA-256 snapshot"
-                    : "Horodaté au journal d'audit immuable avec empreinte SHA-256"}
+                    ? "Timestamped with SHA-256 hash"
+                    : "Horodaté avec empreinte SHA-256"}
                 </span>
               </div>
             </form>
@@ -1355,16 +1407,16 @@ export function ClientGuestWorkspace({
           <section
             id="section-funding"
             data-testid="client-funding-section"
-            className="bg-white border-2 border-[#1F2440] p-6 md:p-8 rounded-sm shadow-[0_6px_18px_-6px_rgba(31,36,64,0.10)] space-y-6"
+            className="tango-bento-card border-2 border-[#141833] p-6 md:p-8 space-y-6"
           >
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-[#1F2440]/15">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-[#141833]/10">
               <div className="space-y-1">
-                <div className="inline-flex items-center gap-2 font-mono text-xs uppercase text-[#E85D3D] font-semibold">
+                <div className="inline-flex items-center gap-2 font-mono text-xs uppercase text-[#635BFF] font-semibold">
                   <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>
                     {isEn
-                      ? "Step 2 · Test Mode Payment Methods (Cards & SEPA Transfers)"
-                      : "Étape 2 · Moyens de paiement de test (Cartes & Virements SEPA)"}
+                      ? "Step 2 · Test Payment Methods (Card & SEPA)"
+                      : "Étape 2 · Moyens de paiement de test (Carte & SEPA)"}
                   </span>
                 </div>
                 <h2 className="font-editorial text-2xl md:text-3xl">
@@ -1373,114 +1425,340 @@ export function ClientGuestWorkspace({
                     : bundle.nextFundingRequest.explanationFr}
                 </h2>
               </div>
-              <div className="bg-[#FAF6F0] border border-[#E0D7C9] px-4 py-3 rounded-sm text-left md:text-right shrink-0">
-                <div className="text-[10px] font-mono uppercase text-[#6B7290]">
-                  {isEn ? "Tranche to Secure Now" : "Tranche à sécuriser"}
+              <div className="bg-[#FFF6ED] border border-[#EFE7DA] px-4 py-3 rounded-2xl text-left md:text-right shrink-0">
+                <div className="text-[10px] font-mono uppercase text-[#5E6687]">
+                  {isEn ? "Tranche to Secure" : "Tranche à sécuriser"}
                 </div>
-                <div className="font-mono tabular-nums text-2xl font-bold text-[#E85D3D]">
+                <div className="font-mono tabular-nums text-2xl font-bold text-[#FF5436]">
                   {formatEurCents(bundle.nextFundingRequest.amountCents, locale)}
                 </div>
               </div>
             </div>
 
-            <div className="p-3.5 bg-[#FAF6F0] border border-[#1F2440]/15 rounded-sm text-xs text-[#1F2440] leading-relaxed flex items-start gap-2.5">
-              <Lock className="w-4 h-4 text-[#1F2440] shrink-0 mt-0.5" aria-hidden="true" />
-              <div>
-                <strong>
-                  {isEn
-                    ? "Test Mode Payment Rails:"
-                    : "Moyens de paiement Mode Test :"}
-                </strong>{" "}
+            {/* Primary Rail: Lemonway Sandbox Hosted PSP (Card WebKit 3DS v2 + Dedicated Virtual IBAN) */}
+            {(() => {
+              const tranchePrincipal = bundle.nextFundingRequest.amountCents;
+              const trancheFeeHt =
+                tranchePrincipal > 0
+                  ? Math.max(900, Math.round(tranchePrincipal * 0.049))
+                  : 0;
+              const trancheVat = Math.round(trancheFeeHt * 0.2);
+              const clientShareTtcPreview =
+                seq.feeBearer === "CLIENT"
+                  ? trancheFeeHt + trancheVat
+                  : seq.feeBearer === "SPLIT_50_50"
+                    ? Math.ceil(trancheFeeHt / 2) + Math.ceil(trancheVat / 2)
+                    : 0;
+              const grossLwCharge = tranchePrincipal + clientShareTtcPreview;
+
+              return (
+                <div
+                  data-testid="lemonway-hybrid-funding-panel"
+                  className="tango-aurora-card p-5 sm:p-6 space-y-5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/15 pb-4">
+                    <div className="space-y-1">
+                      <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-emerald-300 font-semibold">
+                        <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                        {isEn
+                          ? "Lemonway Sandbox · ACPR Payment Institution (CIB 16568)"
+                          : "Lemonway Sandbox · Établissement de Paiement Agréé ACPR (CIB 16568)"}
+                      </span>
+                      <h3 className="font-editorial text-xl sm:text-2xl text-white">
+                        {isEn
+                          ? "Safeguard funds on a segregated Lemonway wallet"
+                          : "Cantonner les fonds sur un portefeuille dédié Lemonway"}
+                      </h3>
+                    </div>
+                    <div className="text-left sm:text-right font-mono text-xs bg-white/8 border border-white/15 rounded-xl px-3.5 py-2">
+                      <div className="text-[10px] uppercase text-[#A5AED0]">
+                        {isEn ? "Total to Safeguard" : "Total à régler (TTC)"}
+                      </div>
+                      <div
+                        className="text-lg font-bold text-white tabular-nums"
+                        data-testid="lemonway-gross-charge-preview"
+                      >
+                        {formatEurCents(grossLwCharge, locale)}
+                      </div>
+                      {clientShareTtcPreview > 0 && (
+                        <div className="text-[10px] text-[#FFB067] tabular-nums">
+                          {isEn
+                            ? `Incl. ${formatEurCents(clientShareTtcPreview, locale)} client fee share`
+                            : `Dont ${formatEurCents(clientShareTtcPreview, locale)} quote-part frais client`}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="rounded-2xl bg-white/7 border border-white/15 p-4 flex flex-col justify-between gap-4">
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 font-mono text-xs uppercase font-bold text-white">
+                            <CreditCard className="w-4 h-4 text-[#FF5436]" aria-hidden="true" />
+                            {isEn
+                              ? "Card / CB · WebKit 3DS v2"
+                              : "Carte Bancaire / CB · WebKit 3DS v2"}
+                          </span>
+                          <span className="font-mono text-[10px] uppercase px-2 py-0.5 rounded-full bg-emerald-400/20 text-emerald-200">
+                            PSD2 · ≤ 3 000 €
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#A5AED0] leading-relaxed">
+                          {grossLwCharge > 300_000
+                            ? isEn
+                              ? "Card payments are capped at €3,000 per deposit to protect against post-release chargeback risk. Please use the Dedicated Virtual IBAN SEPA transfer opposite."
+                              : "Le paiement par carte est plafonné à 3 000 € par versement pour limiter le risque de chargeback. Utilisez le virement SEPA via IBAN virtuel dédié ci-contre."
+                            : isEn
+                              ? "Redirects to Lemonway WebKit 3D Secure v2 checkout (capped at €3,000). Settlement is verified exclusively via Webhook + Verify-by-Fetch."
+                              : "Redirection vers la page hébergée Lemonway WebKit 3D Secure v2 (plafonné à 3 000 €). Règlement validé par Webhook + Verify-by-Fetch."}
+                        </p>
+                      </div>
+                      <div className="space-y-2">
+                        <button
+                          type="button"
+                          data-testid="lemonway-card-webkit-btn"
+                          disabled={busy || grossLwCharge > 300_000}
+                          onClick={handleLemonwayCardWebKit}
+                          className="tango-btn-coral w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-mono uppercase font-semibold rounded-full"
+                        >
+                          {pendingActionKey === "lemonway:CARD_CB" ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                          ) : (
+                            <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                          )}
+                          <span>
+                            {isEn
+                              ? "Pay via Lemonway WebKit 3DS"
+                              : "Payer via Lemonway WebKit 3DS"}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowLwTestCards((prev) => !prev)}
+                          className="w-full text-center font-mono text-[11px] text-[#FFB067] hover:underline"
+                        >
+                          {showLwTestCards
+                            ? isEn
+                              ? "Hide Sandbox 3DS test cards ▲"
+                              : "Masquer les cartes de test 3DS ▲"
+                            : isEn
+                              ? "View Sandbox 3DS test cards ▼"
+                              : "Cartes de test Sandbox 3DS ▼"}
+                        </button>
+                        {showLwTestCards && (
+                          <div className="rounded-xl bg-black/30 border border-white/10 p-2.5 font-mono text-[11px] text-white/85 space-y-1">
+                            <div>✓ 4970 •••• 0000 · Frictionless 3DS (Succès)</div>
+                            <div>✓ 5134 •••• 0019 · Challenge OTP 3DS (Succès)</div>
+                            <div>✕ 4970 •••• 0002 · Refus authentification 3DS</div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="rounded-2xl bg-white/7 border border-white/15 p-4 flex flex-col justify-between gap-4">
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 font-mono text-xs uppercase font-bold text-white">
+                            <Landmark className="w-4 h-4 text-[#FFB067]" aria-hidden="true" />
+                            {isEn
+                              ? "Dedicated SEPA Virtual IBAN"
+                              : "Virement SEPA · IBAN Virtuel Dédié"}
+                          </span>
+                          <span className="font-mono text-[10px] uppercase px-2 py-0.5 rounded-full bg-white/15 text-white/90">
+                            SCT · FR76
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#A5AED0] leading-relaxed">
+                          {isEn
+                            ? "Generates a dedicated French Virtual IBAN (FR76 CIB 16568) assigned strictly to this séquestre wallet for automatic wire matching."
+                            : "Génère un IBAN virtuel français dédié (FR76 CIB 16568) rattaché à ce séquestre pour rapprochement bancaire automatique."}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        data-testid="lemonway-sepa-iban-btn"
+                        disabled={busy}
+                        onClick={handleLemonwayVirtualIban}
+                        className="tango-btn-press w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white hover:bg-[#FFF6ED] disabled:opacity-60 text-[#141833] text-xs font-mono uppercase font-semibold rounded-full transition-colors"
+                      >
+                        {pendingActionKey === "lemonway:SEPA_CREDIT_TRANSFER" && (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                        )}
+                        <span>
+                          {isEn
+                            ? "Generate Dedicated Virtual IBAN"
+                            : "Émettre un IBAN Virtuel Dédié"}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {lwVibanState && (
+                    <div
+                      data-testid="lemonway-viban-instructions-card"
+                      className="rounded-2xl bg-white text-[#141833] p-5 space-y-4 shadow-lg"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#141833]/10 pb-3">
+                        <div>
+                          <p className="font-mono text-[10px] uppercase tracking-wider text-emerald-700 font-bold">
+                            {isEn
+                              ? "Dedicated Virtual IBAN Ready · Waiting for SEPA Wire"
+                              : "IBAN Virtuel Dédié Actif · En attente de virement SEPA"}
+                          </p>
+                          <p className="font-mono text-xs text-[#5E6687]">
+                            Wallet : <strong>{lwVibanState.escrowWalletId}</strong>
+                          </p>
+                        </div>
+                        <CopyButton
+                          value={lwVibanState.instructions.iban}
+                          locale={locale}
+                          variant="subtle"
+                          size="sm"
+                          label={isEn ? "Copy IBAN" : "Copier l'IBAN"}
+                          copiedLabel={isEn ? "IBAN Copied" : "IBAN copié"}
+                        />
+                      </div>
+
+                      <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-mono">
+                        <div className="p-3 rounded-xl bg-[#FFF6ED] border border-[#EFE7DA]">
+                          <dt className="text-[10px] uppercase text-[#5E6687]">IBAN (FR)</dt>
+                          <dd
+                            className="font-bold text-[#141833] mt-0.5"
+                            data-testid="lemonway-viban-number"
+                          >
+                            {lwVibanState.instructions.iban}
+                          </dd>
+                        </div>
+                        <div className="p-3 rounded-xl bg-[#FFF6ED] border border-[#EFE7DA]">
+                          <dt className="text-[10px] uppercase text-[#5E6687]">
+                            {isEn ? "BIC / Reconciliation Ref" : "BIC & Référence Virement"}
+                          </dt>
+                          <dd className="font-bold text-[#141833] mt-0.5">
+                            {lwVibanState.instructions.bic} · {lwVibanState.instructions.reference}
+                          </dd>
+                        </div>
+                      </dl>
+
+                      <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                        <button
+                          type="button"
+                          data-testid="lemonway-simulate-wire-arrival-btn"
+                          disabled={busy}
+                          onClick={handleSimulateLemonwayWireArrival}
+                          className="tango-btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#10B981] hover:bg-emerald-600 disabled:opacity-60 text-white text-xs font-mono uppercase font-semibold transition-colors"
+                        >
+                          {pendingActionKey === "lemonway:simulate_wire" && (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                          )}
+                          <span>
+                            {isEn
+                              ? "Simulate Incoming SEPA Wire (Sandbox Backoffice)"
+                              : "Simuler la réception du virement SEPA (Backoffice Sandbox)"}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="lemonway-sync-funding-btn"
+                          disabled={busy}
+                          onClick={handleSyncLemonwayFunding}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full border border-[#141833]/20 hover:bg-[#141833]/5 text-xs font-mono uppercase text-[#141833]"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>{isEn ? "Verify Status" : "Vérifier statut"}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
+            <div className="pt-2 border-t border-[#141833]/10">
+              <p className="font-mono text-[11px] uppercase tracking-wider text-[#5E6687] font-semibold mb-3">
                 {isEn
-                  ? "Use a test card or test SEPA transfer below to authorize this milestone tranche, or test declined/expired payment resilience."
-                  : "Sélectionnez une carte ou un virement SEPA de test ci-dessous pour provisionner ce jalon, ou testez la résilience face à un refus bancaire."}
-              </div>
+                  ? "Presenter Fast-Forward Mode · Instant Deterministic Scenarios"
+                  : "Mode Présentateur · Simulation Instantanée (Fast-Forward)"}
+              </p>
             </div>
 
             {/* Group A: Settlement Success Scenarios */}
-            <div className="space-y-2.5">
-              <div className="text-[11px] font-mono uppercase tracking-wider text-emerald-900 font-semibold">
-                {isEn
-                  ? "A · Settlement Scenarios (Funds Secured via Signed Webhook)"
-                  : "A · Scénarios de règlement valide (Provisionnement confirmé par webhook signé)"}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="p-5 bg-[#10B981]/[0.06] border border-[#10B981]/30 rounded-2xl flex flex-col justify-between gap-3.5">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-mono text-xs font-bold uppercase text-emerald-950">
+                      <CreditCard className="w-4 h-4 text-[#10B981]" aria-hidden="true" />
+                      {isEn ? "Instant Card" : "Carte Instantanée"}
+                    </span>
+                    <StatusBadge label="3DS · INSTANT" tone="success" />
+                  </div>
+                  <p className="text-xs text-[#5E6687] leading-snug">
+                    {isEn
+                      ? "Signed PSP webhook posts balanced FUNDING_CONFIRMED ledger entry immediately."
+                      : "Webhook PSP signé avec écriture FUNDING_CONFIRMED immédiate."}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  data-testid="simulate-card-success-btn"
+                  disabled={busy}
+                  onClick={() => handleSimulateFunding("CARD_SUCCESS")}
+                  className="tango-btn-press w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#10B981] hover:bg-emerald-600 disabled:opacity-60 text-white text-xs font-mono uppercase font-semibold rounded-full transition-colors shadow-xs"
+                >
+                  {pendingActionKey === "funding:CARD_SUCCESS" && (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                  )}
+                  <span>
+                    {isEn
+                      ? "Pay with Test Card (Instant)"
+                      : "Régler par Carte de Test"}
+                  </span>
+                </button>
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                <div className="p-4 bg-emerald-950/[0.04] border border-emerald-800/30 rounded-sm flex flex-col justify-between gap-3">
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 font-mono text-xs font-bold uppercase text-emerald-950">
-                        <CreditCard className="w-4 h-4 text-emerald-800" aria-hidden="true" />
-                        {isEn ? "Instant Business Card" : "Carte Bancaire Instantanée"}
-                      </span>
-                      <StatusBadge label="3DS · INSTANT" tone="success" />
-                    </div>
-                    <p className="text-xs text-[#6B7290] leading-snug">
-                      {isEn
-                        ? "Immediate authorization + signed PSP webhook → posts balanced FUNDING_CONFIRMED ledger entry immediately."
-                        : "Autorisation immédiate + webhook PSP signé → écriture comptable FUNDING_CONFIRMED instantanée."}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    data-testid="simulate-card-success-btn"
-                    disabled={busy}
-                    onClick={() => handleSimulateFunding("CARD_SUCCESS")}
-                    className="tango-btn-press w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-800 hover:bg-emerald-900 disabled:opacity-60 text-white text-xs font-mono uppercase rounded-sm transition-colors"
-                  >
-                    {pendingActionKey === "funding:CARD_SUCCESS" && (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                    )}
-                    <span>
-                      {isEn
-                        ? "Pay with Test Card (Instant)"
-                        : "Régler par Carte de Test (Immédiat)"}
-                    </span>
-                  </button>
-                </div>
 
-                <div className="p-4 bg-[#FAF6F0] border border-[#1F2440]/25 rounded-sm flex flex-col justify-between gap-3">
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 font-mono text-xs font-bold uppercase text-[#1F2440]">
-                        <Landmark className="w-4 h-4 text-[#1F2440]" aria-hidden="true" />
-                        {isEn ? "SEPA Credit / Debit" : "Virement / Prélèvement SEPA"}
-                      </span>
-                      <StatusBadge label="SEPA · CLEARED" tone="info" />
-                    </div>
-                    <p className="text-xs text-[#6B7290] leading-snug">
-                      {isEn
-                        ? "Initiates interbank SEPA transfer in PENDING state, then delivers settlement confirmation webhook."
-                        : "Initie l'ordre SEPA en état PENDING puis délivre le webhook signé de compensation bancaire."}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    data-testid="simulate-sepa-success-btn"
-                    disabled={busy}
-                    onClick={() =>
-                      handleSimulateFunding("SEPA_PENDING_THEN_SUCCESS")
-                    }
-                    className="tango-btn-press w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#1F2440] hover:bg-[#E85D3D] disabled:opacity-60 text-white text-xs font-mono uppercase rounded-sm transition-colors"
-                  >
-                    {pendingActionKey === "funding:SEPA_PENDING_THEN_SUCCESS" && (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                    )}
-                    <span>
-                      {isEn
-                        ? "Pay with Test SEPA Transfer"
-                        : "Régler par Virement SEPA de Test"}
+              <div className="p-5 bg-[#635BFF]/[0.05] border border-[#635BFF]/25 rounded-2xl flex flex-col justify-between gap-3.5">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-mono text-xs font-bold uppercase text-[#141833]">
+                      <Landmark className="w-4 h-4 text-[#635BFF]" aria-hidden="true" />
+                      {isEn ? "SEPA Transfer" : "Virement SEPA"}
                     </span>
-                  </button>
+                    <StatusBadge label="SEPA · CLEARED" tone="info" />
+                  </div>
+                  <p className="text-xs text-[#5E6687] leading-snug">
+                    {isEn
+                      ? "Initiates PENDING SEPA order, then confirms settlement via signed webhook."
+                      : "Ordre SEPA PENDING suivi de la confirmation bancaire signée."}
+                  </p>
                 </div>
+                <button
+                  type="button"
+                  data-testid="simulate-sepa-success-btn"
+                  disabled={busy}
+                  onClick={() =>
+                    handleSimulateFunding("SEPA_PENDING_THEN_SUCCESS")
+                  }
+                  className="tango-btn-press w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#141833] hover:bg-[#635BFF] disabled:opacity-60 text-white text-xs font-mono uppercase font-semibold rounded-full transition-colors"
+                >
+                  {pendingActionKey === "funding:SEPA_PENDING_THEN_SUCCESS" && (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                  )}
+                  <span>
+                    {isEn
+                      ? "Pay with Test SEPA"
+                      : "Régler par Virement SEPA"}
+                  </span>
+                </button>
               </div>
             </div>
 
             {/* Group B: Pending Webhook, Declined & Expired Resilience Scenarios */}
-            <div className="space-y-2.5 pt-2 border-t border-[#1F2440]/10">
-              <div className="text-[11px] font-mono uppercase tracking-wider text-[#6B7290] font-semibold">
+            <div className="space-y-2.5 pt-3 border-t border-[#141833]/10">
+              <div className="text-[11px] font-mono uppercase tracking-wider text-[#5E6687] font-semibold">
                 {isEn
-                  ? "B · Pending Webhook & Declined / Expired Resilience Scenarios"
-                  : "B · Scénarios transitoires (Webhook en attente) & Tests de refus / reprise"}
+                  ? "Resilience & Edge-Case Scenarios"
+                  : "Scénarios de résilience (attente, refus, expiration)"}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                 <button
@@ -1488,22 +1766,18 @@ export function ClientGuestWorkspace({
                   data-testid="simulate-sepa-pending-btn"
                   disabled={busy}
                   onClick={() => handleSimulateFunding("SEPA_PENDING")}
-                  className="tango-btn-press p-3 text-left bg-[#FAF6F0] hover:bg-[#F2B880]/20 border border-[#1F2440]/25 rounded-sm space-y-1 transition-colors disabled:opacity-60"
+                  className="tango-btn-press p-3.5 text-left bg-[#FFF6ED]/70 hover:bg-[#FFB067]/20 border border-[#EFE7DA] rounded-2xl space-y-1 transition-colors disabled:opacity-60"
                 >
-                  <div className="flex items-center justify-between font-mono text-[11px] uppercase font-bold text-[#1F2440]">
-                    <span>
-                      {isEn ? "Pending Webhook" : "SEPA Attente Webhook"}
-                    </span>
+                  <div className="flex items-center justify-between font-mono text-[11px] uppercase font-bold text-[#141833]">
+                    <span>{isEn ? "Pending SEPA" : "SEPA en attente"}</span>
                     {pendingActionKey === "funding:SEPA_PENDING" ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                     ) : (
-                      <RefreshCw className="w-3.5 h-3.5 text-[#6B7290]" aria-hidden="true" />
+                      <RefreshCw className="w-3.5 h-3.5 text-[#5E6687]" aria-hidden="true" />
                     )}
                   </div>
-                  <p className="text-[11px] text-[#6B7290] leading-snug">
-                    {isEn
-                      ? "Stays PENDING (0 € safeguarded until settlement)"
-                      : "Reste PENDING (0 € sécurisé avant compensation)"}
+                  <p className="text-[11px] text-[#5E6687] leading-snug">
+                    {isEn ? "Stays PENDING (0 € posted)" : "Reste PENDING (0 € posté)"}
                   </p>
                 </button>
 
@@ -1512,22 +1786,18 @@ export function ClientGuestWorkspace({
                   data-testid="simulate-card-failure-btn"
                   disabled={busy}
                   onClick={() => handleSimulateFunding("CARD_FAILURE")}
-                  className="tango-btn-press p-3 text-left bg-white hover:bg-[#E85D3D]/10 border border-[#E85D3D]/60 rounded-sm space-y-1 transition-colors disabled:opacity-60"
+                  className="tango-btn-press p-3.5 text-left bg-white hover:bg-[#FF5436]/10 border border-[#FF5436]/40 rounded-2xl space-y-1 transition-colors disabled:opacity-60"
                 >
-                  <div className="flex items-center justify-between font-mono text-[11px] uppercase font-bold text-[#E85D3D]">
-                    <span>
-                      {isEn ? "Test Card Declined" : "Carte de Test Refusée (3DS)"}
-                    </span>
+                  <div className="flex items-center justify-between font-mono text-[11px] uppercase font-bold text-[#FF5436]">
+                    <span>{isEn ? "Card Declined" : "Carte refusée"}</span>
                     {pendingActionKey === "funding:CARD_FAILURE" ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                     ) : (
                       <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
                     )}
                   </div>
-                  <p className="text-[11px] text-[#6B7290] leading-snug">
-                    {isEn
-                      ? "Declined 3DS — tests clean retry recovery"
-                      : "Refus émetteur — permet de tester la reprise"}
+                  <p className="text-[11px] text-[#5E6687] leading-snug">
+                    {isEn ? "3DS decline — retry ready" : "Refus 3DS — reprise propre"}
                   </p>
                 </button>
 
@@ -1536,22 +1806,18 @@ export function ClientGuestWorkspace({
                   data-testid="simulate-sepa-failure-btn"
                   disabled={busy}
                   onClick={() => handleSimulateFunding("SEPA_FAILURE")}
-                  className="tango-btn-press p-3 text-left bg-white hover:bg-[#E85D3D]/10 border border-[#E85D3D]/40 rounded-sm space-y-1 transition-colors disabled:opacity-60"
+                  className="tango-btn-press p-3.5 text-left bg-white hover:bg-[#FF5436]/10 border border-[#FF5436]/30 rounded-2xl space-y-1 transition-colors disabled:opacity-60"
                 >
-                  <div className="flex items-center justify-between font-mono text-[11px] uppercase font-bold text-[#9e2a10]">
-                    <span>
-                      {isEn ? "SEPA Declined" : "Rejet Bancaire SEPA"}
-                    </span>
+                  <div className="flex items-center justify-between font-mono text-[11px] uppercase font-bold text-[#C83218]">
+                    <span>{isEn ? "SEPA Rejected" : "Rejet SEPA"}</span>
                     {pendingActionKey === "funding:SEPA_FAILURE" ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                     ) : (
                       <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
                     )}
                   </div>
-                  <p className="text-[11px] text-[#6B7290] leading-snug">
-                    {isEn
-                      ? "R-transaction rejection — zero ledger mutation"
-                      : "Rejet interbancaire — aucun mouvement comptable"}
+                  <p className="text-[11px] text-[#5E6687] leading-snug">
+                    {isEn ? "Zero ledger mutation" : "Aucune écriture comptable"}
                   </p>
                 </button>
 
@@ -1560,22 +1826,16 @@ export function ClientGuestWorkspace({
                   data-testid="simulate-expired-session-btn"
                   disabled={busy}
                   onClick={() => handleSimulateFunding("EXPIRED_SESSION")}
-                  className="tango-btn-press p-3 text-left bg-white hover:bg-[#FAF6F0] border border-[#1F2440]/35 rounded-sm space-y-1 transition-colors disabled:opacity-60"
+                  className="tango-btn-press p-3.5 text-left bg-white hover:bg-[#FFF6ED] border border-[#141833]/20 rounded-2xl space-y-1 transition-colors disabled:opacity-60"
                 >
-                  <div className="flex items-center justify-between font-mono text-[11px] uppercase font-bold text-[#1F2440]">
-                    <span>
-                      {isEn
-                        ? "Test Expired Checkout"
-                        : "Session expirée (Test)"}
-                    </span>
+                  <div className="flex items-center justify-between font-mono text-[11px] uppercase font-bold text-[#141833]">
+                    <span>{isEn ? "Expired Session" : "Session expirée"}</span>
                     {pendingActionKey === "funding:EXPIRED_SESSION" && (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                     )}
                   </div>
-                  <p className="text-[11px] text-[#6B7290] leading-snug">
-                    {isEn
-                      ? "Checkout timeout — leaves tranche open for retry"
-                      : "Expiration fenêtre PSP — tranche toujours ouverte"}
+                  <p className="text-[11px] text-[#5E6687] leading-snug">
+                    {isEn ? "Checkout timeout" : "Tranche reste ouverte"}
                   </p>
                 </button>
               </div>
@@ -1585,13 +1845,11 @@ export function ClientGuestWorkspace({
 
         {/* Payment History & Webhook Idempotency Replay */}
         {bundle.payments.length > 0 && (
-          <section className="bg-white border border-[#1F2440]/20 p-6 rounded-sm shadow-[0_1px_2px_rgba(31,36,64,0.04)] space-y-4">
+          <section className="tango-bento-card p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <span className="font-mono text-xs uppercase text-[#E85D3D] font-semibold">
-                  {isEn
-                    ? "Payment Activity & Webhook Log"
-                    : "Activité de Paiement & Webhooks"}
+                <span className="font-mono text-xs uppercase text-[#635BFF] font-semibold">
+                  {isEn ? "Payments & Webhooks" : "Paiements & Webhooks"}
                 </span>
                 <h3 className="font-editorial text-xl">
                   {isEn
@@ -1604,22 +1862,20 @@ export function ClientGuestWorkspace({
                 data-testid="replay-last-webhook-btn"
                 disabled={busy}
                 onClick={handleReplayWebhook}
-                className="tango-btn-press inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#FAF6F0] border border-[#1F2440]/30 hover:border-[#1F2440] text-xs font-mono uppercase rounded-sm transition-colors disabled:opacity-60"
+                className="tango-btn-press inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#FFF6ED] border border-[#EFE7DA] hover:border-[#141833]/35 text-xs font-mono uppercase rounded-full transition-colors disabled:opacity-60"
               >
                 {pendingActionKey === "replay_webhook" ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                 ) : (
-                  <RefreshCw className="w-3.5 h-3.5 text-[#1F2440]" aria-hidden="true" />
+                  <RefreshCw className="w-3.5 h-3.5 text-[#635BFF]" aria-hidden="true" />
                 )}
                 <span>
-                  {isEn
-                    ? "Replay Last Webhook (Idempotency Check)"
-                    : "Rejouer le dernier webhook PSP (Test d'idempotence)"}
+                  {isEn ? "Replay Webhook (Idempotency)" : "Rejouer webhook (Idempotence)"}
                 </span>
               </button>
             </div>
 
-            <div className="divide-y divide-[#1F2440]/10 text-xs font-mono">
+            <div className="divide-y divide-[#141833]/8 text-xs font-mono">
               {bundle.payments.map((pay) => (
                 <div
                   key={pay.id}
@@ -1629,18 +1885,18 @@ export function ClientGuestWorkspace({
                   <div className="space-y-0.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <strong>{pay.method}</strong>
-                      <span className="text-[#6B7290]">({pay.scenario})</span>
+                      <span className="text-[#5E6687]">({pay.scenario})</span>
                       <span>·</span>
-                      <span className="tabular-nums font-bold text-[#1F2440]">
+                      <span className="tabular-nums font-bold text-[#141833]">
                         {formatEurCents(pay.amountCents, locale)}
                       </span>
                       {pay.failureReason && (
-                        <span className="text-[#E85D3D]">
+                        <span className="text-[#FF5436]">
                           — {pay.failureReason}
                         </span>
                       )}
                     </div>
-                    <div className="text-[11px] text-[#6B7290] tabular-nums">
+                    <div className="text-[11px] text-[#5E6687] tabular-nums">
                       Ref: {pay.providerReference} ·{" "}
                       {formatDateTimeLocale(pay.createdAt, locale)}
                     </div>
@@ -1664,22 +1920,22 @@ export function ClientGuestWorkspace({
         {/* STEP 3 & 4: Milestones, Deliverables Review & Acceptance / Change Requests */}
         <section
           id="section-milestones"
-          className="bg-white border border-[#1F2440]/20 p-6 md:p-8 rounded-sm shadow-[0_1px_2px_rgba(31,36,64,0.04)] space-y-5"
+          className="tango-bento-card p-6 md:p-8 space-y-5"
         >
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div>
-              <span className="font-mono text-xs uppercase text-[#E85D3D] font-semibold">
+              <span className="font-mono text-xs uppercase text-[#FF5436] font-semibold">
                 {isEn
-                  ? "Steps 3 & 4 · Milestones, Deliverables & Client Sign-Off"
-                  : "Étapes 3 & 4 · Jalons, Livrables & Validation Client"}
+                  ? "Steps 3 & 4 · Milestones & Client Sign-Off"
+                  : "Étapes 3 & 4 · Jalons & Validation Client"}
               </span>
               <h2 className="font-editorial text-2xl md:text-3xl mt-1">
                 {isEn
-                  ? "Review Submitted Evidence, Approve Release or Request Revisions"
-                  : "Vérifiez les preuves soumises, approuvez la libération ou demandez des modifications"}
+                  ? "Review Evidence & Approve Release"
+                  : "Vérifiez les preuves et validez le déblocage"}
               </h2>
             </div>
-            <span className="font-mono tabular-nums text-xs text-[#6B7290]">
+            <span className="font-mono tabular-nums text-xs text-[#5E6687]">
               {releasedMilestonesCount}/{bundle.milestones.length}{" "}
               {isEn ? "released" : "libéré(s)"}
             </span>
@@ -1705,29 +1961,29 @@ export function ClientGuestWorkspace({
                 <div
                   key={ms.id}
                   data-testid={`client-milestone-card-${ms.orderIndex}`}
-                  className={`p-5 md:p-6 rounded-sm space-y-4 transition-colors ${
+                  className={`p-5 md:p-6 rounded-2xl space-y-4 transition-colors ${
                     isActionable
-                      ? "bg-[#FAF6F0] border-2 border-[#E85D3D]"
+                      ? "bg-[#FFF6ED] border-2 border-[#FF5436]"
                       : ms.status === "RELEASED"
-                        ? "bg-[#FAF6F0]/70 border border-emerald-800/30"
-                        : "bg-[#FAF6F0] border border-[#1F2440]/20"
+                        ? "bg-[#10B981]/[0.05] border border-[#10B981]/30"
+                        : "bg-[#FFFDF9] border border-[#141833]/12"
                   }`}
                 >
                   <div className="flex flex-col md:flex-row md:items-start justify-between gap-3">
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono tabular-nums text-xs font-bold uppercase px-2.5 py-0.5 bg-[#1F2440] text-white rounded-sm">
+                        <span className="font-mono tabular-nums text-xs font-bold uppercase px-2.5 py-0.5 bg-[#141833] text-white rounded-full">
                           {isEn
                             ? `Milestone ${ms.orderIndex}`
                             : `Jalon ${ms.orderIndex}`}
                         </span>
                         <span
                           data-testid={`client-ms-status-${ms.orderIndex}`}
-                          className="font-mono text-xs uppercase px-2 py-0.5 border border-[#1F2440]/30 bg-white rounded-sm"
+                          className="font-mono text-xs uppercase px-2.5 py-0.5 border border-[#141833]/20 bg-white rounded-full"
                         >
                           {ms.status}
                         </span>
-                        <span className="text-xs font-medium text-[#6B7290]">
+                        <span className="text-xs font-medium text-[#5E6687]">
                           · {formatMilestoneHumanStatus(ms.status, isEn)}
                         </span>
                         {ms.isDisputed && (
@@ -1739,14 +1995,14 @@ export function ClientGuestWorkspace({
                           />
                         )}
                       </div>
-                      <h3 className="font-semibold text-base sm:text-lg text-[#1F2440] pt-0.5">
+                      <h3 className="font-semibold text-base sm:text-lg text-[#141833] pt-0.5">
                         {ms.label}
                       </h3>
-                      <p className="text-xs text-[#6B7290] leading-relaxed">
+                      <p className="text-xs text-[#5E6687] leading-relaxed">
                         {ms.description}
                       </p>
                       {(ms.dueRule || ms.dueDate) && (
-                        <div className="text-[11px] font-mono text-[#6B7290] pt-0.5">
+                        <div className="text-[11px] font-mono text-[#5E6687] pt-0.5">
                           {isEn ? "Schedule:" : "Échéance :"} {ms.dueRule}
                           {ms.dueDate ? ` (${ms.dueDate})` : ""}
                         </div>
@@ -1754,24 +2010,24 @@ export function ClientGuestWorkspace({
                     </div>
 
                     <div className="text-left md:text-right font-mono tabular-nums space-y-1 shrink-0">
-                      <div className="text-xl font-bold text-[#1F2440]">
+                      <div className="text-xl font-bold text-[#141833]">
                         {formatEurCents(ms.amountCents, locale)}
                       </div>
-                      <div className="text-[11px] text-[#6B7290]">
+                      <div className="text-[11px] text-[#5E6687]">
                         {isEn ? "Funded:" : "Provisionné :"}{" "}
                         {formatEurCents(ms.fundedCents, locale)} ·{" "}
                         {isEn ? "Released:" : "Libéré :"}{" "}
                         {formatEurCents(ms.releasedCents, locale)}
                       </div>
-                      <div className="w-full md:w-44 h-1.5 bg-[#1F2440]/10 rounded-full overflow-hidden ml-auto">
+                      <div className="w-full md:w-44 h-2 bg-[#141833]/10 rounded-full overflow-hidden ml-auto">
                         <div
                           style={{
                             width: `${msReleasedPct > 0 ? msReleasedPct : msFundedPct}%`,
                           }}
-                          className={`h-full transition-all ${
+                          className={`h-full rounded-full transition-all ${
                             msReleasedPct >= 100
-                              ? "bg-emerald-600"
-                              : "bg-[#1F2440]"
+                              ? "bg-[#10B981]"
+                              : "bg-[#635BFF]"
                           }`}
                         />
                       </div>
@@ -1779,19 +2035,19 @@ export function ClientGuestWorkspace({
                   </div>
 
                   {/* Acceptance criteria */}
-                  <div className="text-xs space-y-1.5 bg-white/80 border border-[#E0D7C9] p-3.5 rounded-sm">
-                    <div className="font-mono uppercase text-[11px] text-[#6B7290] font-semibold">
+                  <div className="text-xs space-y-1.5 bg-white/90 border border-[#EFE7DA] p-3.5 rounded-xl">
+                    <div className="font-mono uppercase text-[11px] text-[#5E6687] font-semibold">
                       {isEn
                         ? "Binary Acceptance Criteria:"
-                        : "Critères d'acceptation binaires convenus :"}
+                        : "Critères d'acceptation binaires :"}
                     </div>
                     <ul className="space-y-1">
                       {ms.acceptanceCriteriaJson.map((c, idx) => (
                         <li
                           key={idx}
-                          className="flex items-start gap-2 text-[#1F2440]"
+                          className="flex items-start gap-2 text-[#141833]"
                         >
-                          <span className="font-mono text-[#E85D3D] font-bold shrink-0">
+                          <span className="font-mono text-[#FF5436] font-bold shrink-0">
                             {idx + 1}.
                           </span>
                           <span>{c}</span>
@@ -1803,7 +2059,7 @@ export function ClientGuestWorkspace({
                   {ms.lastChangeRequestReason && (
                     <div
                       data-testid={`client-ms-revision-reason-${ms.orderIndex}`}
-                      className="p-3.5 bg-[#E85D3D]/10 border border-[#E85D3D]/40 rounded-sm text-xs font-mono"
+                      className="p-3.5 bg-[#FF5436]/10 border border-[#FF5436]/35 rounded-xl text-xs font-mono"
                     >
                       <strong>
                         {isEn
@@ -1818,16 +2074,16 @@ export function ClientGuestWorkspace({
                   {latestDeliv && (
                     <div
                       data-testid={`client-deliverable-box-${ms.orderIndex}`}
-                      className="p-4 sm:p-5 bg-white border border-[#1F2440]/25 rounded-sm space-y-3.5 text-xs"
+                      className="p-4 sm:p-5 bg-white border border-[#141833]/15 rounded-2xl space-y-3.5 text-xs shadow-xs"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2 font-mono pb-2 border-b border-[#1F2440]/10">
-                        <strong className="text-[#E85D3D] uppercase inline-flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 font-mono pb-2 border-b border-[#141833]/10">
+                        <strong className="text-[#635BFF] uppercase inline-flex items-center gap-1.5">
                           <FileCheck2 className="w-4 h-4" aria-hidden="true" />
                           {isEn
-                            ? `Submitted Deliverable (${msDeliverables.length > 1 ? `Submission #${msDeliverables.length}` : "Latest"})`
-                            : `Livrable soumis (${msDeliverables.length > 1 ? `Version #${msDeliverables.length}` : "Dernier dépôt"})`}
+                            ? `Submitted Deliverable (${msDeliverables.length > 1 ? `#${msDeliverables.length}` : "Latest"})`
+                            : `Livrable soumis (${msDeliverables.length > 1 ? `#${msDeliverables.length}` : "Dernier dépôt"})`}
                         </strong>
-                        <span className="text-[#6B7290] tabular-nums">
+                        <span className="text-[#5E6687] tabular-nums">
                           {formatDateTimeLocale(
                             latestDeliv.submittedAt,
                             locale
@@ -1835,29 +2091,24 @@ export function ClientGuestWorkspace({
                         </span>
                       </div>
 
-                      <p className="text-sm text-[#1F2440] leading-relaxed">
+                      <p className="text-sm text-[#141833] leading-relaxed">
                         {latestDeliv.message}
                       </p>
 
                       {latestDeliv.checklistEvidenceJson.length > 0 && (
                         <div className="space-y-1.5">
-                          <div className="font-mono text-[11px] uppercase text-[#6B7290] font-semibold">
-                            {isEn
-                              ? "Evidence per acceptance criterion:"
-                              : "Preuves déposées par critère :"}
-                          </div>
                           {latestDeliv.checklistEvidenceJson.map((ev, idx) => (
                             <div
                               key={idx}
-                              className="p-2.5 bg-[#FAF6F0] border border-[#1F2440]/10 rounded-sm font-mono flex items-start gap-2"
+                              className="p-2.5 bg-[#FFF6ED]/70 border border-[#EFE7DA] rounded-xl font-mono flex items-start gap-2"
                             >
                               <CheckCircle2
-                                className="w-3.5 h-3.5 text-emerald-700 shrink-0 mt-0.5"
+                                className="w-3.5 h-3.5 text-[#10B981] shrink-0 mt-0.5"
                                 aria-hidden="true"
                               />
                               <div>
                                 <strong>{ev.criterion}</strong> —{" "}
-                                <span className="text-[#1F2440]/85">
+                                <span className="text-[#141833]/85">
                                   {ev.evidenceNote}
                                 </span>
                               </div>
@@ -1867,39 +2118,32 @@ export function ClientGuestWorkspace({
                       )}
 
                       {latestDeliv.externalLinksJson.length > 0 && (
-                        <div className="space-y-1.5">
-                          <div className="font-mono text-[11px] uppercase text-[#6B7290] font-semibold">
-                            {isEn
-                              ? "Deliverable Links & Previews:"
-                              : "Liens de vérification & livrables :"}
-                          </div>
-                          <div className="flex flex-wrap gap-2 font-mono">
-                            {latestDeliv.externalLinksJson.map((lnk, idx) => (
-                              <a
-                                key={idx}
-                                href={lnk.url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#FAF6F0] hover:bg-[#1F2440] text-[#1F2440] hover:text-[#FAF6F0] border border-[#1F2440]/25 rounded-sm transition-colors"
-                              >
-                                <ExternalLink className="w-3.5 h-3.5 text-[#E85D3D]" aria-hidden="true" />
-                                <span>{lnk.label}</span>
-                                <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
-                              </a>
-                            ))}
-                          </div>
+                        <div className="flex flex-wrap gap-2 font-mono">
+                          {latestDeliv.externalLinksJson.map((lnk, idx) => (
+                            <a
+                              key={idx}
+                              href={lnk.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#FFF6ED] hover:bg-[#141833] text-[#141833] hover:text-white border border-[#EFE7DA] rounded-full transition-colors"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5 text-[#FF5436]" aria-hidden="true" />
+                              <span>{lnk.label}</span>
+                              <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
+                            </a>
+                          ))}
                         </div>
                       )}
 
                       {latestDeliv.filesJson && latestDeliv.filesJson.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-mono text-[#6B7290]">
+                        <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-mono text-[#5E6687]">
                           <span>
-                            {isEn ? "Attached files:" : "Pièces jointes :"}
+                            {isEn ? "Attached:" : "Pièces jointes :"}
                           </span>
                           {latestDeliv.filesJson.map((file, idx) => (
                             <span
                               key={idx}
-                              className="px-2 py-0.5 bg-[#FAF6F0] border border-[#E0D7C9] rounded-sm text-[#1F2440]"
+                              className="px-2.5 py-0.5 bg-[#FFF6ED] border border-[#EFE7DA] rounded-full text-[#141833]"
                             >
                               {file.originalFilename}
                             </span>
@@ -1913,19 +2157,19 @@ export function ClientGuestWorkspace({
                   {isActionable && (
                     <div
                       data-testid={`client-approval-controls-${ms.orderIndex}`}
-                      className="p-4 sm:p-5 bg-white border-2 border-[#1F2440] rounded-sm space-y-4"
+                      className="p-4 sm:p-5 bg-white border-2 border-[#141833] rounded-2xl space-y-4"
                     >
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="space-y-0.5">
-                          <div className="font-mono text-xs font-bold uppercase text-emerald-900">
+                          <div className="font-mono text-xs font-bold uppercase text-emerald-800">
                             {isEn
-                              ? "Deliverable ready for your sign-off"
-                              : "Livrable prêt pour votre décision"}
+                              ? "Ready for your sign-off"
+                              : "Prêt pour votre décision"}
                           </div>
-                          <p className="text-xs text-[#6B7290]">
+                          <p className="text-xs text-[#5E6687]">
                             {isEn
-                              ? `Approving releases ${formatEurCents(ms.fundedCents || ms.amountCents, locale)} to ${studioName} via balanced double-entry instruction.`
-                              : `L'approbation déclenche la libération de ${formatEurCents(ms.fundedCents || ms.amountCents, locale)} vers ${studioName} en partie double.`}
+                              ? `Releases ${formatEurCents(ms.fundedCents || ms.amountCents, locale)} to ${studioName}.`
+                              : `Débloque ${formatEurCents(ms.fundedCents || ms.amountCents, locale)} vers ${studioName}.`}
                           </p>
                         </div>
 
@@ -1936,7 +2180,7 @@ export function ClientGuestWorkspace({
                           onClick={() =>
                             handleApproveMilestone(ms.id, ms.orderIndex)
                           }
-                          className="tango-btn-press shrink-0 inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-emerald-800 hover:bg-emerald-900 disabled:opacity-60 text-white text-xs font-mono uppercase rounded-sm transition-colors"
+                          className="tango-btn-press shrink-0 inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#10B981] hover:bg-emerald-600 disabled:opacity-60 text-white text-xs font-mono uppercase font-semibold rounded-full transition-colors shadow-xs"
                         >
                           {pendingActionKey === `approve:${ms.id}` ? (
                             <Loader2
@@ -1949,19 +2193,19 @@ export function ClientGuestWorkspace({
                           <span>
                             {isEn
                               ? `Approve Milestone ${ms.orderIndex} & Release →`
-                              : `Approuver le Jalon ${ms.orderIndex} & Libérer les fonds →`}
+                              : `Approuver Jalon ${ms.orderIndex} & Libérer →`}
                           </span>
                         </button>
                       </div>
 
-                      <div className="pt-3.5 border-t border-[#1F2440]/15 space-y-2">
+                      <div className="pt-3.5 border-t border-[#141833]/10 space-y-2">
                         <label
                           htmlFor={`change-reason-${ms.orderIndex}`}
-                          className="block text-xs font-mono uppercase text-[#1F2440]"
+                          className="block text-xs font-mono uppercase text-[#141833]"
                         >
                           {isEn
-                            ? "Or Request Constructive Revisions (Reason Required)"
-                            : "Ou demander des modifications ciblées (Motif obligatoire)"}
+                            ? "Or Request Targeted Revisions"
+                            : "Ou demander un ajustement ciblé"}
                         </label>
                         <div className="flex flex-col sm:flex-row gap-2">
                           <input
@@ -1977,10 +2221,10 @@ export function ClientGuestWorkspace({
                             }
                             placeholder={
                               isEn
-                                ? "Specify which acceptance criterion needs adjustment..."
-                                : "Précisez quel critère d'acceptation nécessite une correction..."
+                                ? "Which criterion needs adjustment?"
+                                : "Quel critère nécessite un ajustement ?"
                             }
-                            className="flex-1 px-3.5 py-2 border border-[#1F2440]/30 focus:border-[#1F2440] text-xs rounded-sm"
+                            className="flex-1 px-4 py-2 border border-[#141833]/20 focus:border-[#635BFF] text-xs rounded-full"
                           />
                           <button
                             type="button"
@@ -1989,7 +2233,7 @@ export function ClientGuestWorkspace({
                             onClick={() =>
                               handleRequestChanges(ms.id, ms.orderIndex)
                             }
-                            className="tango-btn-press inline-flex items-center justify-center gap-1.5 px-4 py-2 border border-[#E85D3D] text-[#E85D3D] hover:bg-[#E85D3D] hover:text-white disabled:opacity-60 text-xs font-mono uppercase rounded-sm transition-colors"
+                            className="tango-btn-press inline-flex items-center justify-center gap-1.5 px-4 py-2 border border-[#FF5436] text-[#FF5436] hover:bg-[#FF5436] hover:text-white disabled:opacity-60 text-xs font-mono uppercase rounded-full transition-colors"
                           >
                             {pendingActionKey === `changes:${ms.id}` && (
                               <Loader2
@@ -1998,19 +2242,17 @@ export function ClientGuestWorkspace({
                               />
                             )}
                             <span>
-                              {isEn
-                                ? "Request Changes"
-                                : "Demander des modifications"}
+                              {isEn ? "Request Changes" : "Demander révision"}
                             </span>
                           </button>
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between pt-1 text-[11px] font-mono text-[#6B7290]">
+                      <div className="flex items-center justify-between pt-1 text-[11px] font-mono text-[#5E6687]">
                         <span>
                           {isEn
-                            ? "Funds stay safeguarded while revisions are in progress."
-                            : "Les fonds restent intégralement protégés pendant les révisions."}
+                            ? "Funds stay safeguarded during revisions."
+                            : "Les fonds restent protégés pendant la révision."}
                         </span>
                         <button
                           type="button"
@@ -2018,11 +2260,9 @@ export function ClientGuestWorkspace({
                             setDisputeMilestoneId(ms.id);
                             scrollToSection("section-dispute");
                           }}
-                          className="text-[#6B7290] hover:text-[#E85D3D] underline"
+                          className="text-[#5E6687] hover:text-[#FF5436] underline"
                         >
-                          {isEn
-                            ? "Blocking disagreement? Open mediation ↓"
-                            : "Désaccord bloquant ? Ouvrir une médiation ↓"}
+                          {isEn ? "Open mediation ↓" : "Ouvrir une médiation ↓"}
                         </button>
                       </div>
                     </div>
@@ -2037,43 +2277,33 @@ export function ClientGuestWorkspace({
         <section
           id="section-dispute"
           data-testid="client-dispute-section"
-          className="bg-white border border-[#1F2440]/20 p-6 md:p-8 rounded-sm shadow-[0_1px_2px_rgba(31,36,64,0.04)] space-y-5"
+          className="tango-bento-card p-6 md:p-8 space-y-5"
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <span className="font-mono text-xs uppercase text-[#E85D3D] font-semibold">
+              <span className="font-mono text-xs uppercase text-[#FF5436] font-semibold">
                 {isEn
-                  ? "Human Mediation & Freeze Protection"
-                  : "Ouverture de Litige & Gel Conservatoire"}
+                  ? "Human Mediation & Freeze"
+                  : "Médiation Humaine & Gel Conservatoire"}
               </span>
               <h2 className="font-editorial text-2xl mt-1">
                 {isEn
-                  ? "Open a Dispute for Human Operations Review"
-                  : "Ouvrir un litige pour revue contradictoire par l'équipe Opérations"}
+                  ? "Open a Dispute for Human Review"
+                  : "Ouvrir un litige auprès de l'équipe Opérations"}
               </h2>
-              <p className="text-xs text-[#6B7290] mt-1 max-w-2xl">
-                {isEn
-                  ? "Use regular revision requests above for normal feedback. Open a formal dispute only if work cannot converge — disputed funds are frozen immediately until human review."
-                  : "Privilégiez la demande de révision ci-dessus pour les retours normaux. N'ouvrez un litige formel qu'en cas de blocage persistant : les fonds du jalon sont alors gelés jusqu'à décision humaine."}
-              </p>
             </div>
             <StatusBadge
-              label={
-                isEn
-                  ? "100% Human Review · No AI Ruling"
-                  : "Revue 100 % Humaine · Zéro Décision IA"
-              }
+              label={isEn ? "100% Human Review" : "100 % Revue Humaine"}
               tone="info"
             />
           </div>
 
-          {/* Existing Disputes Status List if any */}
           {bundle.disputes.length > 0 && (
             <div className="space-y-2.5">
               {bundle.disputes.map((d) => (
                 <div
                   key={d.id}
-                  className="p-4 bg-[#FAF6F0] border border-[#E85D3D]/35 rounded-sm space-y-1.5 text-xs font-mono"
+                  className="p-4 bg-[#FFF6ED] border border-[#FF5436]/35 rounded-2xl space-y-1.5 text-xs font-mono"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <strong>
@@ -2093,13 +2323,11 @@ export function ClientGuestWorkspace({
                       }
                     />
                   </div>
-                  <div className="text-[#1F2440] font-sans">{d.reason}</div>
+                  <div className="text-[#141833] font-sans">{d.reason}</div>
                   {d.resolutionExplanation && (
-                    <div className="p-2.5 bg-white border border-emerald-700/30 text-emerald-950 rounded-sm">
+                    <div className="p-2.5 bg-white border border-[#10B981]/35 text-emerald-950 rounded-xl">
                       <strong>
-                        {isEn
-                          ? "Operations Decision:"
-                          : "Décision motivée Opérations :"}
+                        {isEn ? "Operations Decision:" : "Décision Opérations :"}
                       </strong>{" "}
                       {d.resolutionExplanation}
                     </div>
@@ -2123,7 +2351,7 @@ export function ClientGuestWorkspace({
                   data-testid="client-dispute-milestone-select"
                   value={disputeMilestoneId}
                   onChange={(e) => setDisputeMilestoneId(e.target.value)}
-                  className="w-full px-3.5 py-2 border border-[#1F2440]/30 text-xs bg-white rounded-sm"
+                  className="w-full px-4 py-2.5 border border-[#141833]/20 text-xs bg-white rounded-xl"
                 >
                   {bundle.milestones.map((m) => (
                     <option key={m.id} value={m.id}>
@@ -2138,7 +2366,7 @@ export function ClientGuestWorkspace({
                   htmlFor="client-dispute-ev"
                   className="block text-xs font-mono uppercase mb-1.5"
                 >
-                  {isEn ? "Evidence Reference / Note" : "Pièce / Note de preuve"}
+                  {isEn ? "Evidence Note" : "Pièce / Note de preuve"}
                 </label>
                 <input
                   id="client-dispute-ev"
@@ -2146,7 +2374,7 @@ export function ClientGuestWorkspace({
                   data-testid="client-dispute-evidence-input"
                   value={disputeEvidenceNote}
                   onChange={(e) => setDisputeEvidenceNote(e.target.value)}
-                  className="w-full px-3.5 py-2 border border-[#1F2440]/30 text-xs rounded-sm"
+                  className="w-full px-4 py-2.5 border border-[#141833]/20 text-xs rounded-xl"
                 />
               </div>
             </div>
@@ -2157,8 +2385,8 @@ export function ClientGuestWorkspace({
                 className="block text-xs font-mono uppercase mb-1.5"
               >
                 {isEn
-                  ? "Factual Dispute Description (Required)"
-                  : "Motif circonstancié du litige (Obligatoire)"}
+                  ? "Factual Dispute Description"
+                  : "Motif factuel du litige"}
               </label>
               <textarea
                 id="client-dispute-reason"
@@ -2169,10 +2397,10 @@ export function ClientGuestWorkspace({
                 onChange={(e) => setDisputeReason(e.target.value)}
                 placeholder={
                   isEn
-                    ? "Describe the factual discrepancy with the signed acceptance criteria..."
-                    : "Décrivez l'écart factuel constaté par rapport aux critères d'acceptation..."
+                    ? "Describe the discrepancy with the signed criteria..."
+                    : "Décrivez l'écart constaté par rapport aux critères signés..."
                 }
-                className="w-full px-3.5 py-2 border border-[#1F2440]/30 text-xs rounded-sm"
+                className="w-full px-4 py-2.5 border border-[#141833]/20 text-xs rounded-xl"
               />
             </div>
 
@@ -2180,14 +2408,14 @@ export function ClientGuestWorkspace({
               type="submit"
               data-testid="client-open-dispute-btn"
               disabled={busy}
-              className="tango-btn-press inline-flex items-center gap-2 px-4 py-2.5 border border-[#E85D3D] text-[#E85D3D] hover:bg-[#E85D3D] hover:text-white disabled:opacity-60 text-xs font-mono uppercase rounded-sm transition-colors"
+              className="tango-btn-press inline-flex items-center gap-2 px-5 py-2.5 border border-[#FF5436] text-[#FF5436] hover:bg-[#FF5436] hover:text-white disabled:opacity-60 text-xs font-mono uppercase rounded-full transition-colors"
             >
               {pendingActionKey === "open_dispute" && (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
               )}
               <span>
                 {isEn
-                  ? "Open Dispute & Freeze Disputed Funds"
+                  ? "Open Dispute & Freeze Funds"
                   : "Ouvrir un litige & geler le jalon"}
               </span>
             </button>
@@ -2197,39 +2425,36 @@ export function ClientGuestWorkspace({
         {/* Event Summary & Immutable Audit Trail */}
         <section
           id="section-audit"
-          className="bg-white border border-[#1F2440]/20 p-6 rounded-sm shadow-[0_1px_2px_rgba(31,36,64,0.04)] space-y-4"
+          className="tango-bento-card p-6 space-y-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <span className="font-mono text-xs uppercase text-[#E85D3D] font-semibold">
+              <span className="font-mono text-xs uppercase text-[#635BFF] font-semibold">
                 {isEn ? "Immutable Event History" : "Journal d'Audit Immuable"}
               </span>
               <h3 className="font-editorial text-xl">
                 {isEn
                   ? `Chronological Activity (${bundle.auditLogs.length})`
-                  : `Historique chronologique des événements (${bundle.auditLogs.length})`}
+                  : `Activité chronologique (${bundle.auditLogs.length})`}
               </h3>
             </div>
-            <span className="font-mono text-[11px] text-[#6B7290]">
-              {isEn ? "Append-only bilateral log" : "Journal bilatéral inaltérable"}
-            </span>
           </div>
 
-          <div className="divide-y divide-[#1F2440]/10 text-xs font-mono max-h-72 overflow-y-auto pr-1">
+          <div className="divide-y divide-[#141833]/8 text-xs font-mono max-h-72 overflow-y-auto pr-1">
             {bundle.auditLogs.map((log) => (
               <div
                 key={log.id}
                 className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
               >
                 <div className="flex items-start gap-2 min-w-0">
-                  <span className="px-1.5 py-0.5 text-[10px] uppercase bg-[#FAF6F0] border border-[#E0D7C9] rounded-sm text-[#1F2440] shrink-0">
+                  <span className="px-2 py-0.5 text-[10px] uppercase bg-[#FFF6ED] border border-[#EFE7DA] rounded-full text-[#141833] shrink-0 font-semibold">
                     {log.actorRole}
                   </span>
-                  <span className="text-[#1F2440] leading-relaxed">
+                  <span className="text-[#141833] leading-relaxed">
                     {isEn ? log.summaryEn : log.summaryFr}
                   </span>
                 </div>
-                <div className="text-[#6B7290] tabular-nums text-[11px] shrink-0">
+                <div className="text-[#5E6687] tabular-nums text-[11px] shrink-0">
                   {formatDateTimeLocale(log.createdAt, locale)}
                 </div>
               </div>

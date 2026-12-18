@@ -5,4 +5,6 @@ export * from "./crypto-tokens";
 export * from "./service";
 export * from "./seed-data";
 export * from "./composition";
+export * from "./lemonway-emulator-storage";
+export * from "./psp-instruction-leg-store";
 export * from "./stage2-service";

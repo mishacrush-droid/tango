@@ -68,7 +68,7 @@ export default async function FreelancerInvoicesPage() {
             </p>
           </div>
 
-          <div className="bg-[#1F2440] text-[#FAF6F0] px-4 py-3 rounded-sm font-mono tabular-nums text-xs shrink-0">
+          <div className="bg-[#1F2440] text-[#FAF6F0] px-4 py-3 rounded-2xl font-mono tabular-nums text-xs shrink-0">
             <div className="text-[10px] uppercase text-[#F2B880]">
               {isFr ? "Volume proforma HT" : "Total proforma HT"}
             </div>
@@ -81,7 +81,7 @@ export default async function FreelancerInvoicesPage() {
         {/* Proforma / Test Mode Disclosure */}
         <div
           data-testid="proforma-invoice-disclosure"
-          className="p-4 bg-[#FAF6F0] border border-[#E85D3D]/40 rounded-sm flex items-start gap-3 text-xs font-mono text-[#1F2440]"
+          className="p-4 bg-[#FAF6F0] border border-[#E85D3D]/40 rounded-2xl flex items-start gap-3 text-xs font-mono text-[#1F2440]"
         >
           <ShieldAlert
             className="w-4 h-4 text-[#E85D3D] mt-0.5 shrink-0"
@@ -103,7 +103,7 @@ export default async function FreelancerInvoicesPage() {
           </div>
         </div>
 
-        <div className="bg-white border border-[#1F2440]/20 rounded-sm overflow-hidden shadow-sm">
+        <div className="bg-white border border-[#1F2440]/20 rounded-2xl overflow-hidden shadow-sm">
           {invoices.length === 0 ? (
             <div className="p-10 text-center space-y-3">
               <div className="w-11 h-11 rounded-full bg-[#FAF6F0] border border-[#E0D7C9] mx-auto flex items-center justify-center text-[#E85D3D]">
@@ -116,7 +116,7 @@ export default async function FreelancerInvoicesPage() {
               </p>
               <Link
                 href="/app/sequestres"
-                className="tango-btn-press inline-block px-4 py-2 bg-[#1F2440] hover:bg-[#E85D3D] text-white text-xs font-mono uppercase rounded-sm transition-colors"
+                className="tango-btn-press inline-block px-4 py-2 bg-[#1F2440] hover:bg-[#E85D3D] text-white text-xs font-mono uppercase rounded-2xl transition-colors"
               >
                 {isFr ? "Voir mes Séquestres →" : "Open Séquestres →"}
               </Link>
@@ -183,7 +183,7 @@ export default async function FreelancerInvoicesPage() {
                       <Link
                         href={`/app/invoices/${inv.id}`}
                         data-testid={`view-invoice-${inv.invoiceNumber}`}
-                        className="tango-btn-press px-3.5 py-2 border border-[#1F2440]/30 hover:border-[#1F2440] hover:bg-[#FAF6F0] text-xs font-mono uppercase rounded-sm"
+                        className="tango-btn-press px-3.5 py-2 border border-[#1F2440]/30 hover:border-[#1F2440] hover:bg-[#FAF6F0] text-xs font-mono uppercase rounded-2xl"
                       >
                         {isFr ? "Aperçu & Impression →" : "Preview & Print →"}
                       </Link>
@@ -192,7 +192,7 @@ export default async function FreelancerInvoicesPage() {
                         data-testid={`pdf-invoice-${inv.invoiceNumber}`}
                         target="_blank"
                         rel="noreferrer"
-                        className="tango-btn-press px-3.5 py-2 bg-[#E85D3D] hover:bg-[#d14e30] text-white text-xs font-mono uppercase rounded-sm"
+                        className="tango-btn-press px-3.5 py-2 bg-[#E85D3D] hover:bg-[#d14e30] text-white text-xs font-mono uppercase rounded-2xl"
                       >
                         {isFr ? "Télécharger PDF ↗" : "Download PDF ↗"}
                       </a>

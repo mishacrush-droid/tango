@@ -40,9 +40,10 @@ export const DEFAULT_PREFLIGHT_DECISIONS: Readonly<
     approver: "CEO + General Counsel + ACPR Regulatory Counsel",
     jurisdiction: "FR",
     effectiveDate: null,
-    reviewDate: "2026-12-01",
+    reviewDate: "2026-12-17",
     evidenceRef: null,
-    enabledScope: "NONE (Simulated Stage 1 only; sandbox/live PSP disabled)",
+    enabledScope:
+      "NONE (Selected launch PSP: Lemonway ACPR CIB 16568; simulated Stage 1 only until signed contract, REGAFI registration & credentials)",
   },
   "D-FEE-001": {
     id: "D-FEE-001",
@@ -51,9 +52,10 @@ export const DEFAULT_PREFLIGHT_DECISIONS: Readonly<
     approver: "CFO + Tax Counsel",
     jurisdiction: "FR",
     effectiveDate: null,
-    reviewDate: "2026-12-01",
+    reviewDate: "2026-12-17",
     evidenceRef: null,
-    enabledScope: "NONE (FEE_COLLECTION_ENABLED=false; Stage 1 estimates only)",
+    enabledScope:
+      "NONE (FEE_COLLECTION_ENABLED=false; RC-FLAT-490-HT-V1 estimates only pending tax-counsel sign-off)",
   },
   "D-LEGAL-001": {
     id: "D-LEGAL-001",
@@ -171,6 +173,9 @@ export interface RuntimeCapabilitySnapshot {
   staffMfaRequired: boolean;
   reconciliationEnabled: boolean;
   emergencyStopActive: boolean;
+  cardMaxPerIntentCents: number;
+  deadlineAutoReleaseEnabled: boolean;
+  franceOnlyB2bEnabled: boolean;
   liveMaxPerTxCents: number;
   liveMaxAggregateCents: number;
   blockedDecisions: PreflightDecisionId[];
@@ -246,6 +251,19 @@ export interface StartupValidationInput {
   LIVE_MAX_PER_TX_CENTS: number;
   LIVE_MAX_AGGREGATE_CENTS: number;
   TRUSTED_PROXY_COUNT: number;
+  LEMONWAY_API_BASE_URL?: string;
+  LEMONWAY_WEBKIT_BASE_URL?: string;
+  LEMONWAY_ENV_NAME?: string;
+  LEMONWAY_BASIC_API_KEY?: string;
+  LEMONWAY_USE_LOCAL_EMULATOR?: boolean;
+  LEMONWAY_HYBRID_SANDBOX_ENABLED?: boolean;
+  LEMONWAY_WEBHOOK_TOKEN?: string;
+  LEMONWAY_ALLOWED_IPS?: string;
+  CARD_MAX_PER_INTENT_CENTS?: number;
+  DEADLINE_AUTO_RELEASE_ENABLED?: boolean;
+  FRANCE_ONLY_B2B_ENABLED?: boolean;
+  D_PSP_001_SANDBOX_APPROVED?: boolean;
+  D_FEE_001_SANDBOX_APPROVED?: boolean;
 }
 
 /**
@@ -267,11 +285,22 @@ export function assertSafeRuntimeStartup(
   cfg: StartupValidationInput,
   decisionOverrides?: Partial<Record<PreflightDecisionId, PreflightDecisionStatus>>
 ): RuntimeCapabilitySnapshot {
+  const sandboxPspPromoted =
+    cfg.PAYMENTS_MODE === "sandbox" && Boolean(cfg.D_PSP_001_SANDBOX_APPROVED);
+  const sandboxFeePromoted =
+    cfg.PAYMENTS_MODE === "sandbox" && Boolean(cfg.D_FEE_001_SANDBOX_APPROVED);
+
   const decisions: Record<PreflightDecisionId, PreflightDecisionStatus> = {
     "D-PSP-001":
-      decisionOverrides?.["D-PSP-001"] ?? DEFAULT_PREFLIGHT_DECISIONS["D-PSP-001"].status,
+      decisionOverrides?.["D-PSP-001"] ??
+      (sandboxPspPromoted
+        ? "APPROVED_SANDBOX"
+        : DEFAULT_PREFLIGHT_DECISIONS["D-PSP-001"].status),
     "D-FEE-001":
-      decisionOverrides?.["D-FEE-001"] ?? DEFAULT_PREFLIGHT_DECISIONS["D-FEE-001"].status,
+      decisionOverrides?.["D-FEE-001"] ??
+      (sandboxFeePromoted
+        ? "APPROVED_SANDBOX"
+        : DEFAULT_PREFLIGHT_DECISIONS["D-FEE-001"].status),
     "D-LEGAL-001":
       decisionOverrides?.["D-LEGAL-001"] ??
       DEFAULT_PREFLIGHT_DECISIONS["D-LEGAL-001"].status,
@@ -381,6 +410,33 @@ export function assertSafeRuntimeStartup(
         "PAYMENTS_MODE=live requires positive LIVE_MAX_PER_TX_CENTS and LIVE_MAX_AGGREGATE_CENTS"
       );
     }
+    if (cfg.SELECTED_SEPA_RAIL === "SEPA_DIRECT_DEBIT") {
+      violations.push(
+        "PAYMENTS_MODE=live forbids SELECTED_SEPA_RAIL=SEPA_DIRECT_DEBIT (8-week Core refund risk; use SEPA_CREDIT_TRANSFER)"
+      );
+    }
+    if (cfg.PSP_PROVIDER === "lemonway") {
+      if (cfg.LEMONWAY_USE_LOCAL_EMULATOR) {
+        violations.push("PAYMENTS_MODE=live forbids LEMONWAY_USE_LOCAL_EMULATOR=true");
+      }
+      if (!cfg.LEMONWAY_BASIC_API_KEY || !cfg.LEMONWAY_ENV_NAME) {
+        violations.push(
+          "PAYMENTS_MODE=live with PSP_PROVIDER=lemonway requires LEMONWAY_BASIC_API_KEY and LEMONWAY_ENV_NAME"
+        );
+      }
+      const apiHost = (cfg.LEMONWAY_API_BASE_URL ?? "").toLowerCase();
+      const webkitHost = (cfg.LEMONWAY_WEBKIT_BASE_URL ?? "").toLowerCase();
+      if (
+        apiHost.includes("sandbox") ||
+        apiHost.includes("localhost") ||
+        webkitHost.includes("sandbox") ||
+        webkitHost.includes("localhost")
+      ) {
+        violations.push(
+          "PAYMENTS_MODE=live forbids sandbox or localhost Lemonway API/WebKit base URLs"
+        );
+      }
+    }
   }
 
   if (cfg.PAYMENTS_MODE === "sandbox") {
@@ -400,6 +456,15 @@ export function assertSafeRuntimeStartup(
     if (decisions["D-PSP-001"] === "BLOCKED_DECISION") {
       violations.push(
         "PAYMENTS_MODE=sandbox requires D-PSP-001=APPROVED_SANDBOX or APPROVED_LIVE"
+      );
+    }
+    if (
+      cfg.PSP_PROVIDER === "lemonway" &&
+      !cfg.LEMONWAY_USE_LOCAL_EMULATOR &&
+      (!cfg.LEMONWAY_BASIC_API_KEY || !cfg.LEMONWAY_ENV_NAME)
+    ) {
+      violations.push(
+        "PSP_PROVIDER=lemonway without LEMONWAY_USE_LOCAL_EMULATOR=true requires LEMONWAY_BASIC_API_KEY and LEMONWAY_ENV_NAME"
       );
     }
   }
@@ -426,9 +491,17 @@ export function assertSafeRuntimeStartup(
     }
   }
 
-  // 4. E-signature requires D-LEGAL-001
+  // 4. E-signature & silent-client deadline auto-release require D-LEGAL-001
   if (cfg.ESIGNATURE_ENABLED && decisions["D-LEGAL-001"] === "BLOCKED_DECISION") {
     violations.push("ESIGNATURE_ENABLED=true requires approved D-LEGAL-001");
+  }
+  if (
+    cfg.DEADLINE_AUTO_RELEASE_ENABLED &&
+    decisions["D-LEGAL-001"] !== "APPROVED_LIVE"
+  ) {
+    violations.push(
+      "DEADLINE_AUTO_RELEASE_ENABLED=true requires D-LEGAL-001=APPROVED_LIVE (disabled by default in C1/C2)"
+    );
   }
 
   // 5. Ordinary non-draft invoices require D-INV-001
@@ -490,6 +563,9 @@ export function assertSafeRuntimeStartup(
     staffMfaRequired: cfg.STAFF_MFA_REQUIRED,
     reconciliationEnabled: cfg.RECONCILIATION_ENABLED,
     emergencyStopActive: cfg.EMERGENCY_STOP_ACTIVE,
+    cardMaxPerIntentCents: cfg.CARD_MAX_PER_INTENT_CENTS ?? 300_000,
+    deadlineAutoReleaseEnabled: Boolean(cfg.DEADLINE_AUTO_RELEASE_ENABLED),
+    franceOnlyB2bEnabled: cfg.FRANCE_ONLY_B2B_ENABLED ?? true,
     liveMaxPerTxCents: cfg.LIVE_MAX_PER_TX_CENTS,
     liveMaxAggregateCents: cfg.LIVE_MAX_AGGREGATE_CENTS,
     blockedDecisions,

@@ -89,7 +89,7 @@ export default async function FreelancerInvoiceDetailPage({
               data-testid="download-invoice-pdf-detail-btn"
               target="_blank"
               rel="noreferrer"
-              className="tango-btn-press px-4 py-2.5 bg-[#E85D3D] hover:bg-[#d14e30] text-white text-xs font-mono uppercase rounded-sm"
+              className="tango-btn-press px-4 py-2.5 bg-[#E85D3D] hover:bg-[#d14e30] text-white text-xs font-mono uppercase rounded-2xl"
             >
               {isFr ? "Télécharger le PDF Proforma ↗" : "Download Proforma PDF ↗"}
             </a>
@@ -99,12 +99,12 @@ export default async function FreelancerInvoiceDetailPage({
         {/* Print-Ready A4 Invoice Document Sheet */}
         <div
           data-testid="draft-invoice-preview-sheet"
-          className="bg-white border-2 border-[#1F2440]/25 p-8 md:p-12 rounded-sm space-y-8 shadow-sm"
+          className="bg-white border-2 border-[#1F2440]/25 p-8 md:p-12 rounded-2xl space-y-8 shadow-sm"
         >
           {/* Proforma / Test Mode Watermark Banner */}
           <div
             data-testid="draft-invoice-watermark"
-            className="p-3.5 bg-[#E85D3D]/10 border border-[#E85D3D]/50 rounded-sm text-xs font-mono font-bold text-[#1F2440] text-center uppercase tracking-wider"
+            className="p-3.5 bg-[#E85D3D]/10 border border-[#E85D3D]/50 rounded-2xl text-xs font-mono font-bold text-[#1F2440] text-center uppercase tracking-wider"
           >
             {issuer.isSandbox || issuer.isDemoPersona
               ? isFr
@@ -172,7 +172,7 @@ export default async function FreelancerInvoiceDetailPage({
           {/* Recipient & Mission Summary */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {client && (
-              <div className="p-4 bg-[#FAF6F0] border border-[#1F2440]/15 rounded-sm space-y-1">
+              <div className="p-4 bg-[#FAF6F0] border border-[#1F2440]/15 rounded-2xl space-y-1">
                 <span className="font-mono text-[11px] uppercase tracking-wider text-[#6B7290]">
                   {isFr ? "Destinataire (Client)" : "Bill To (Client)"}
                 </span>
@@ -187,7 +187,7 @@ export default async function FreelancerInvoiceDetailPage({
             )}
 
             {seq && (
-              <div className="p-4 bg-[#FAF6F0] border border-[#1F2440]/15 rounded-sm space-y-1">
+              <div className="p-4 bg-[#FAF6F0] border border-[#1F2440]/15 rounded-2xl space-y-1">
                 <span className="font-mono text-[11px] uppercase tracking-wider text-[#6B7290]">
                   {isFr ? "Référence du Séquestre" : "Agreement Reference"}
                 </span>

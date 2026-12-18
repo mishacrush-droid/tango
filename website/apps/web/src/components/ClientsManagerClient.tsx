@@ -152,7 +152,7 @@ export function ClientsManagerClient({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
       {/* Left Form Card */}
-      <div className="lg:col-span-5 bg-white border border-[#1F2440]/20 p-6 rounded-sm space-y-4 shadow-sm lg:sticky lg:top-20">
+      <div className="lg:col-span-5 tango-bento-card p-6 space-y-4 lg:sticky lg:top-24">
         <div>
           <span className="font-mono text-xs uppercase tracking-widest text-[#E85D3D]">
             {editingId
@@ -210,7 +210,7 @@ export function ClientsManagerClient({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Antoine Mercier"
-              className="w-full px-3 py-2 border border-[#1F2440]/30 text-sm rounded-sm"
+              className="w-full px-3.5 py-2.5 border border-[#141833]/20 text-sm rounded-xl"
             />
           </div>
 
@@ -229,7 +229,7 @@ export function ClientsManagerClient({
               value={companyName}
               onChange={(e) => setCompanyName(e.target.value)}
               placeholder="Maison Lumière SAS"
-              className="w-full px-3 py-2 border border-[#1F2440]/30 text-sm rounded-sm"
+              className="w-full px-3.5 py-2.5 border border-[#141833]/20 text-sm rounded-xl"
             />
           </div>
 
@@ -250,7 +250,7 @@ export function ClientsManagerClient({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="antoine.mercier@maison-lumiere.fr"
-              className="w-full px-3 py-2 border border-[#1F2440]/30 text-sm rounded-sm"
+              className="w-full px-3.5 py-2.5 border border-[#141833]/20 text-sm rounded-xl"
             />
           </div>
 
@@ -267,11 +267,11 @@ export function ClientsManagerClient({
               rows={2}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="w-full px-3 py-2 border border-[#1F2440]/30 text-sm rounded-sm"
+              className="w-full px-3.5 py-2.5 border border-[#141833]/20 text-sm rounded-xl"
             />
           </div>
 
-          <label className="flex items-start gap-2.5 text-xs text-[#6B7290] p-3 bg-[#FAF6F0] border border-[#E0D7C9] rounded-sm cursor-pointer">
+          <label className="flex items-start gap-2.5 text-xs text-[#5E6687] p-3.5 bg-[#FFF6ED] border border-[#EFE7DA] rounded-xl cursor-pointer">
             <input
               type="checkbox"
               checked={injectedTrustedTier}
@@ -281,15 +281,15 @@ export function ClientsManagerClient({
             <span>
               {isFr ? (
                 <>
-                  Appliquer le palier{" "}
-                  <strong className="text-[#1F2440]">TRUSTED (1,9 % HT)</strong>{" "}
-                  (relation récurrente vérifiée)
+                  Marquer comme{" "}
+                  <strong className="text-[#1F2440]">client récurrent vérifié</strong>{" "}
+                  (badge d&apos;historique uniquement — tarif fixe 4,9 % HT)
                 </>
               ) : (
                 <>
-                  Apply{" "}
-                  <strong className="text-[#1F2440]">TRUSTED (1.9% excl. VAT)</strong>{" "}
-                  tier (verified repeat relationship)
+                  Mark as{" "}
+                  <strong className="text-[#1F2440]">verified repeat client</strong>{" "}
+                  (history badge only — flat 4.9% excl. VAT applies)
                 </>
               )}
             </span>
@@ -300,7 +300,7 @@ export function ClientsManagerClient({
               type="submit"
               data-testid="client-save-btn"
               disabled={saving}
-              className="tango-btn-press px-5 py-2.5 bg-[#E85D3D] hover:bg-[#d14c2d] disabled:opacity-50 text-[#FAF6F0] text-sm font-medium rounded-sm transition-colors"
+              className="tango-btn-coral px-5 py-2.5 disabled:opacity-50 text-sm font-medium rounded-full"
             >
               {saving
                 ? isFr
@@ -318,7 +318,7 @@ export function ClientsManagerClient({
               <button
                 type="button"
                 onClick={resetForm}
-                className="px-3.5 py-2.5 text-xs font-mono border border-[#1F2440]/30 hover:bg-[#FAF6F0] rounded-sm"
+                className="px-4 py-2.5 text-xs font-mono border border-[#141833]/20 hover:bg-[#FFF6ED] rounded-full"
               >
                 {isFr ? "Annuler" : "Cancel"}
               </button>
@@ -332,13 +332,13 @@ export function ClientsManagerClient({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-editorial text-2xl text-[#1F2440]">
             {isFr
-              ? `Répertoire clients & Paliers de confiance (${initialClients.length})`
-              : `Client Directory & Trust Tiers (${initialClients.length})`}
+              ? `Répertoire clients & Historique (${initialClients.length})`
+              : `Client Directory & History (${initialClients.length})`}
           </h2>
         </div>
 
         {/* Search + Tier Filter Strip */}
-        <div className="bg-white border border-[#1F2440]/20 p-4 rounded-sm space-y-3 shadow-sm">
+        <div className="tango-bento-card p-4 space-y-3">
           <div className="relative">
             <Search
               className="w-4 h-4 text-[#6B7290] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -354,7 +354,7 @@ export function ClientsManagerClient({
                   ? "Rechercher par société, nom ou e-mail..."
                   : "Search by company, contact name, or email..."
               }
-              className="w-full pl-9 pr-8 py-2 border border-[#1F2440]/30 text-sm rounded-sm"
+              className="w-full pl-9 pr-8 py-2 border border-[#141833]/20 text-sm rounded-full"
             />
             {query && (
               <button
@@ -378,17 +378,17 @@ export function ClientsManagerClient({
                 },
                 {
                   id: "NEW",
-                  label: "NEW · 4,9 %",
+                  label: isFr ? "Nouveau" : "New",
                   count: tierCounts.NEW,
                 },
                 {
                   id: "PROVEN",
-                  label: "PROVEN · 2,9 %",
+                  label: isFr ? "1+ mission close" : "1+ clean project",
                   count: tierCounts.PROVEN,
                 },
                 {
                   id: "TRUSTED",
-                  label: "TRUSTED · 1,9 %",
+                  label: isFr ? "Récurrent vérifié" : "Verified repeat",
                   count: tierCounts.TRUSTED,
                 },
               ] as const
@@ -399,10 +399,10 @@ export function ClientsManagerClient({
                   key={pill.id}
                   type="button"
                   onClick={() => setTierFilter(pill.id)}
-                  className={`tango-btn-press inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-mono tabular-nums rounded-sm border transition-colors ${
+                  className={`tango-btn-press inline-flex items-center gap-1.5 px-3 py-1 text-xs font-mono tabular-nums rounded-full border transition-colors ${
                     active
-                      ? "bg-[#1F2440] text-[#FAF6F0] border-[#1F2440]"
-                      : "bg-white text-[#1F2440] border-[#1F2440]/20 hover:border-[#1F2440]"
+                      ? "bg-[#141833] text-white border-[#141833]"
+                      : "bg-white text-[#141833] border-[#141833]/15 hover:border-[#141833]/45"
                   }`}
                 >
                   <span>{pill.label}</span>
@@ -430,21 +430,28 @@ export function ClientsManagerClient({
         ) : (
           <div className="space-y-3">
             {filteredClients.map((c) => {
-              const rateBadge =
+              const rateBadge = isFr ? "4,9 % HT / jalon" : "4.9% HT / milestone";
+              const historyLabel =
                 c.tier === "TRUSTED"
-                  ? "1,9 % (plafond 990 €)"
+                  ? isFr
+                    ? "Récurrent vérifié"
+                    : "Verified repeat"
                   : c.tier === "PROVEN"
-                    ? "2,9 %"
-                    : "4,9 %";
+                    ? isFr
+                      ? "Historique prouvé"
+                      : "Proven history"
+                    : isFr
+                      ? "Nouveau client"
+                      : "New client";
 
               return (
                 <div
                   key={c.id}
                   data-testid={`client-row-${c.email}`}
-                  className={`bg-white border p-5 rounded-sm shadow-sm transition-colors space-y-3 ${
+                  className={`tango-bento-card p-5 transition-colors space-y-3 ${
                     editingId === c.id
-                      ? "border-[#E85D3D] ring-2 ring-[#E85D3D]/15"
-                      : "border-[#1F2440]/20 hover:border-[#1F2440]/45"
+                      ? "border-[#FF5436] ring-2 ring-[#FF5436]/15"
+                      : "hover:border-[#141833]/35"
                   }`}
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
@@ -454,9 +461,7 @@ export function ClientsManagerClient({
                           {c.companyName}
                         </span>
                         <StatusBadge
-                          label={
-                            isFr ? `Palier ${c.tier}` : `Tier ${c.tier}`
-                          }
+                          label={historyLabel}
                           tone={
                             c.tier === "TRUSTED"
                               ? "success"
@@ -495,13 +500,13 @@ export function ClientsManagerClient({
                       <button
                         type="button"
                         onClick={() => startEdit(c)}
-                        className="tango-btn-press px-3 py-1.5 text-xs font-mono border border-[#1F2440]/30 hover:border-[#1F2440] hover:bg-[#FAF6F0] rounded-sm"
+                        className="tango-btn-press px-3.5 py-1.5 text-xs font-mono border border-[#141833]/20 hover:border-[#141833] hover:bg-[#FFF6ED] rounded-full"
                       >
                         {isFr ? "Modifier" : "Edit"}
                       </button>
                       <Link
                         href={`/app/sequestres/new?clientId=${encodeURIComponent(c.id)}`}
-                        className="tango-btn-press inline-flex items-center gap-1 px-3 py-1.5 text-xs font-mono uppercase bg-[#1F2440] hover:bg-[#E85D3D] text-[#FAF6F0] rounded-sm transition-colors"
+                        className="tango-btn-press inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-mono uppercase bg-[#141833] hover:bg-[#FF5436] text-white rounded-full transition-colors"
                       >
                         <Plus className="w-3 h-3" aria-hidden="true" />
                         <span>{isFr ? "Séquestre" : "New Séquestre"}</span>

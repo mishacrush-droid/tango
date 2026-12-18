@@ -102,14 +102,14 @@ export function ConfirmDialog({
 
   const confirmBtnStyle =
     tone === "danger"
-      ? "bg-[#E85D3D] hover:bg-[#d14c2d] text-[#FAF6F0] border-[#E85D3D]"
+      ? "tango-btn-coral border-transparent"
       : tone === "warning"
-        ? "bg-[#1F2440] hover:bg-[#E85D3D] text-[#FAF6F0] border-[#1F2440]"
-        : "bg-[#1F2440] hover:bg-[#2a3156] text-[#FAF6F0] border-[#1F2440]";
+        ? "bg-[#141833] hover:bg-[#FF5436] text-white border-[#141833]"
+        : "bg-[#141833] hover:bg-[#635BFF] text-white border-[#141833]";
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1F2440]/60 backdrop-blur-[2px] tango-overlay-enter"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#141833]/65 backdrop-blur-xs tango-overlay-enter"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && !busy) {
           onCancel();
@@ -123,23 +123,23 @@ export function ConfirmDialog({
         aria-labelledby={titleId}
         aria-describedby={descId}
         data-testid={dataTestId}
-        className="tango-modal-enter w-full max-w-md bg-[#FAF6F0] text-[#1F2440] border-2 border-[#1F2440]/25 rounded-sm shadow-2xl p-6 space-y-5"
+        className="tango-modal-enter w-full max-w-md bg-[#FFFDF9] text-[#141833] border border-[#141833]/15 rounded-2xl shadow-2xl p-6 space-y-5"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             {tone === "danger" ? (
-              <span className="w-9 h-9 rounded-sm bg-[#E85D3D]/15 border border-[#E85D3D]/40 text-[#E85D3D] inline-flex items-center justify-center shrink-0">
+              <span className="w-10 h-10 rounded-xl bg-[#FF5436]/12 border border-[#FF5436]/35 text-[#FF5436] inline-flex items-center justify-center shrink-0">
                 <ShieldAlert className="w-5 h-5" aria-hidden="true" />
               </span>
             ) : tone === "warning" ? (
-              <span className="w-9 h-9 rounded-sm bg-[#F2B880]/35 border border-[#E85D3D]/35 text-[#1F2440] inline-flex items-center justify-center shrink-0">
+              <span className="w-10 h-10 rounded-xl bg-[#FFB067]/30 border border-[#FF5436]/30 text-[#141833] inline-flex items-center justify-center shrink-0">
                 <AlertTriangle className="w-5 h-5" aria-hidden="true" />
               </span>
             ) : null}
             <div>
               <h2
                 id={titleId}
-                className="font-editorial text-2xl leading-tight text-[#1F2440]"
+                className="font-editorial text-2xl leading-tight text-[#141833]"
               >
                 {title}
               </h2>
@@ -150,7 +150,7 @@ export function ConfirmDialog({
             disabled={busy}
             onClick={onCancel}
             aria-label={resolvedCancelLabel}
-            className="p-1 text-[#6B7290] hover:text-[#1F2440] rounded-sm transition-colors"
+            className="p-1.5 text-[#5E6687] hover:text-[#141833] rounded-full transition-colors"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -158,15 +158,15 @@ export function ConfirmDialog({
 
         <div
           id={descId}
-          className="text-sm text-[#1F2440]/85 leading-relaxed space-y-3"
+          className="text-sm text-[#141833]/85 leading-relaxed space-y-3"
         >
           <div>{description}</div>
 
           {consequences && consequences.length > 0 && (
-            <ul className="bg-white border border-[#1F2440]/15 rounded-sm p-3.5 space-y-1.5 text-xs font-mono text-[#1F2440]">
+            <ul className="bg-white border border-[#141833]/10 rounded-xl p-3.5 space-y-1.5 text-xs font-mono text-[#141833]">
               {consequences.map((item) => (
                 <li key={item} className="flex items-start gap-2">
-                  <span className="text-[#E85D3D] font-bold" aria-hidden="true">
+                  <span className="text-[#FF5436] font-bold" aria-hidden="true">
                     ·
                   </span>
                   <span>{item}</span>
@@ -176,14 +176,14 @@ export function ConfirmDialog({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-[#1F2440]/15">
+        <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-[#141833]/10">
           <button
             ref={cancelBtnRef}
             type="button"
             disabled={busy}
             onClick={onCancel}
             data-testid={cancelTestId}
-            className="tango-btn-press px-4 py-2 text-xs font-mono uppercase tracking-wider bg-white border border-[#1F2440]/30 hover:border-[#1F2440] text-[#1F2440] rounded-sm disabled:opacity-50"
+            className="tango-btn-press px-4 py-2 text-xs font-mono uppercase tracking-wider bg-white border border-[#141833]/20 hover:border-[#141833] text-[#141833] rounded-full disabled:opacity-50"
           >
             {resolvedCancelLabel}
           </button>
@@ -192,7 +192,7 @@ export function ConfirmDialog({
             disabled={busy}
             onClick={() => void onConfirm()}
             data-testid={confirmTestId}
-            className={`tango-btn-press px-4 py-2 text-xs font-mono uppercase tracking-wider border rounded-sm disabled:opacity-50 ${confirmBtnStyle}`}
+            className={`tango-btn-press px-5 py-2 text-xs font-mono uppercase tracking-wider border rounded-full disabled:opacity-50 ${confirmBtnStyle}`}
           >
             {busy
               ? isFr

@@ -19,6 +19,10 @@ import {
   DeterministicNeutralTestPaymentAdapter,
   GatedBlockedKycProvider,
   GatedBlockedPaymentAdapter,
+  LemonwayRestV2Client,
+  LemonwaySandboxKycProvider,
+  LemonwaySandboxPaymentAdapter,
+  LemonwayV2EmulatorEngine,
   SimulatedKycProvider,
   SimulatedPspProvider,
   type KycProvider,
@@ -30,6 +34,8 @@ import {
   type StorageProvider,
 } from "@tango/storage";
 import { getDb, type TangoDb } from "./client";
+import { DrizzleLemonwayEmulatorStorage } from "./lemonway-emulator-storage";
+import { DrizzlePspInstructionLegStore } from "./psp-instruction-leg-store";
 
 export interface RateLimitCheckResult {
   allowed: boolean;
@@ -96,6 +102,10 @@ export interface ComposedRuntimeServices {
   stage1SimulatedPsp: SimulatedPspProvider | null;
   paymentAdapter: ProviderNeutralPaymentAdapter;
   kycProvider: KycProvider;
+  lemonwayClient: LemonwayRestV2Client;
+  lemonwayEmulator: LemonwayV2EmulatorEngine;
+  lemonwaySandboxAdapter: LemonwaySandboxPaymentAdapter;
+  lemonwayKycProvider: LemonwaySandboxKycProvider;
   transactionalEmail: TransactionalEmailService;
   localMailCatcher: LocalMailCatcherProvider;
   eSignatureProvider: ESignatureProvider;
@@ -138,6 +148,47 @@ export async function composeRuntimeServices(
         })
       : new LocalPrivateStorageProvider(config.STORAGE_LOCAL_DIR));
 
+  const resolvedLemonwayBasicKey =
+    config.LEMONWAY_BASIC_API_KEY ||
+    (config.LEMONWAY_USE_LOCAL_EMULATOR
+      ? "lw_local_emulator_sandbox_basic_key"
+      : "");
+
+  const lemonwayEmulator = new LemonwayV2EmulatorEngine(
+    new DrizzleLemonwayEmulatorStorage(db),
+    {
+      appUrl: config.APP_URL,
+      expectedBasicApiKey: resolvedLemonwayBasicKey,
+      merchantScAccountId: config.LEMONWAY_MERCHANT_SC_ACCOUNT_ID,
+    }
+  );
+
+  const lemonwayClient = new LemonwayRestV2Client({
+    environment: capabilities.paymentsMode === "live" ? "live" : "sandbox",
+    apiBaseUrl: config.LEMONWAY_API_BASE_URL,
+    webkitBaseUrl: config.LEMONWAY_WEBKIT_BASE_URL,
+    environmentName: config.LEMONWAY_ENV_NAME,
+    basicApiKey: resolvedLemonwayBasicKey,
+    merchantScAccountId: config.LEMONWAY_MERCHANT_SC_ACCOUNT_ID,
+    defaultPsuIp: config.LEMONWAY_DEFAULT_PSU_IP,
+    useLocalEmulatorWebkit: config.LEMONWAY_USE_LOCAL_EMULATOR,
+    appUrl: config.APP_URL,
+    fetchImpl: config.LEMONWAY_USE_LOCAL_EMULATOR
+      ? (url, init) => lemonwayEmulator.handleFetch(url, init)
+      : undefined,
+  });
+
+  const pspInstructionLegStore = new DrizzlePspInstructionLegStore(db);
+  const lemonwaySandboxAdapter = new LemonwaySandboxPaymentAdapter(
+    lemonwayClient,
+    capabilities.paymentsMode === "live" ? "live" : "sandbox",
+    {
+      cardMaxPerIntentCents: config.CARD_MAX_PER_INTENT_CENTS,
+      legStore: pspInstructionLegStore,
+    }
+  );
+  const lemonwayKycProvider = new LemonwaySandboxKycProvider(lemonwayClient);
+
   const stage1SimulatedPsp =
     capabilities.paymentsMode === "simulated"
       ? new SimulatedPspProvider(config.PSP_WEBHOOK_SECRET)
@@ -147,15 +198,21 @@ export async function composeRuntimeServices(
     options?.customPaymentAdapter ??
     (capabilities.paymentsMode === "simulated"
       ? new DeterministicNeutralTestPaymentAdapter()
-      : new GatedBlockedPaymentAdapter(
-          capabilities.paymentsMode === "live" ? "live" : "sandbox"
-        ));
+      : config.PSP_PROVIDER === "lemonway" &&
+          !capabilities.blockedDecisions.includes("D-PSP-001")
+        ? lemonwaySandboxAdapter
+        : new GatedBlockedPaymentAdapter(
+            capabilities.paymentsMode === "live" ? "live" : "sandbox"
+          ));
 
   const kycProvider: KycProvider =
     options?.customKycProvider ??
     (config.KYC_PROVIDER === "simulated"
       ? new SimulatedKycProvider()
-      : new GatedBlockedKycProvider());
+      : config.KYC_PROVIDER === "lemonway" &&
+          !capabilities.blockedDecisions.includes("D-PSP-001")
+        ? lemonwayKycProvider
+        : new GatedBlockedKycProvider());
 
   const transactionalEmail = new TransactionalEmailService();
   const localMailCatcher = createConfiguredEmailProvider({
@@ -197,6 +254,10 @@ export async function composeRuntimeServices(
     stage1SimulatedPsp,
     paymentAdapter,
     kycProvider,
+    lemonwayClient,
+    lemonwayEmulator,
+    lemonwaySandboxAdapter,
+    lemonwayKycProvider,
     transactionalEmail,
     localMailCatcher,
     eSignatureProvider,

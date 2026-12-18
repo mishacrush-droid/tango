@@ -4,7 +4,16 @@ import {
   buildApiErrorResponse,
   getCurrentUser,
   getInitializedService,
+  getStage2Service,
 } from "@/lib/server";
+
+const lemonwayActionSchema = z.object({
+  action: z.enum(["start_lemonway_onboarding", "sync_lemonway_kyc"]),
+  displayName: z.string().trim().min(2).optional(),
+  businessName: z.string().optional(),
+  siret: z.string().optional(),
+  address: z.string().optional(),
+});
 
 const onboardingSchema = z
   .object({
@@ -55,6 +64,40 @@ export async function POST(request: Request) {
     }
 
     const body: unknown = await request.json();
+    const lwParsed = lemonwayActionSchema.safeParse(body);
+    if (lwParsed.success) {
+      const service = await getInitializedService();
+      const stage2 = await getStage2Service();
+
+      if (lwParsed.data.displayName) {
+        await service.updateFreelancerProfileAndKyc({
+          userId: user.id,
+          displayName: lwParsed.data.displayName,
+          businessName: lwParsed.data.businessName ?? user.businessName,
+          siret: lwParsed.data.siret ?? user.siret,
+          address: lwParsed.data.address ?? user.address,
+        });
+      }
+
+      if (lwParsed.data.action === "start_lemonway_onboarding") {
+        const started = await stage2.startFreelancerLemonwayOnboarding({
+          userId: user.id,
+        });
+        return NextResponse.json({
+          ok: true,
+          ...started,
+        });
+      }
+
+      const synced = await stage2.syncFreelancerLemonwayKyc({
+        userId: user.id,
+      });
+      return NextResponse.json({
+        ok: true,
+        ...synced,
+      });
+    }
+
     const parsed = onboardingSchema.parse(body);
 
     const service = await getInitializedService();

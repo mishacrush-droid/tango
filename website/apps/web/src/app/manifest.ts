@@ -8,8 +8,8 @@ export default function manifest(): MetadataRoute.Manifest {
       "Le système financier des travailleurs indépendants. Séquestre par jalons construit autour de l'acompte français.",
     start_url: "/",
     display: "standalone",
-    background_color: "#FAF6F0",
-    theme_color: "#1F2440",
+    background_color: "#FFFDF9",
+    theme_color: "#141833",
     icons: [
       {
         src: "/icon.svg",

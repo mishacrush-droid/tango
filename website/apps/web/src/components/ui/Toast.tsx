@@ -54,20 +54,20 @@ const TONE_ICON: Record<ToastTone, React.ComponentType<{ className?: string }>> 
 
 const TONE_CARD_STYLES: Record<ToastTone, string> = {
   success:
-    "bg-[#1F2440] text-[#FAF6F0] border-emerald-500/50 shadow-lg shadow-[#1F2440]/15",
+    "bg-[#141833] text-[#FFFDF9] border-[#10B981]/60 shadow-xl shadow-[#141833]/20",
   error:
-    "bg-[#1F2440] text-[#FAF6F0] border-[#E85D3D] shadow-lg shadow-[#1F2440]/15",
+    "bg-[#141833] text-[#FFFDF9] border-[#FF5436] shadow-xl shadow-[#141833]/20",
   warning:
-    "bg-[#1F2440] text-[#FAF6F0] border-[#F2B880] shadow-lg shadow-[#1F2440]/15",
+    "bg-[#141833] text-[#FFFDF9] border-[#FFB067] shadow-xl shadow-[#141833]/20",
   info:
-    "bg-[#1F2440] text-[#FAF6F0] border-[#6B7290]/60 shadow-lg shadow-[#1F2440]/15",
+    "bg-[#141833] text-[#FFFDF9] border-[#635BFF]/60 shadow-xl shadow-[#141833]/20",
 };
 
 const TONE_ACCENT_STYLES: Record<ToastTone, string> = {
-  success: "text-emerald-400",
-  error: "text-[#E85D3D]",
-  warning: "text-[#F2B880]",
-  info: "text-[#A8ADC4]",
+  success: "text-[#10B981]",
+  error: "text-[#FF5436]",
+  warning: "text-[#FFB067]",
+  info: "text-[#A5AED0]",
 };
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
@@ -178,7 +178,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                 key={item.id}
                 role={isAlert ? "alert" : "status"}
                 aria-live={isAlert ? "assertive" : "polite"}
-                className={`tango-toast-enter pointer-events-auto border-l-4 border rounded-sm p-3.5 flex items-start gap-3 ${TONE_CARD_STYLES[item.tone]}`}
+                className={`tango-toast-enter pointer-events-auto border-l-4 border rounded-2xl p-4 flex items-start gap-3 ${TONE_CARD_STYLES[item.tone]}`}
               >
                 <Icon
                   className={`w-4 h-4 mt-0.5 shrink-0 ${TONE_ACCENT_STYLES[item.tone]}`}
@@ -240,17 +240,17 @@ export interface InlineToastBannerProps {
 }
 
 const INLINE_BANNER_STYLES: Record<ToastTone, string> = {
-  success: "bg-emerald-50/90 border-emerald-700/35 text-emerald-950",
-  error: "bg-[#E85D3D]/10 border-[#E85D3D]/60 text-[#1F2440]",
-  warning: "bg-[#F2B880]/25 border-[#E85D3D]/40 text-[#1F2440]",
-  info: "bg-white border-[#1F2440]/20 text-[#1F2440]",
+  success: "bg-[#10B981]/10 border-[#10B981]/35 text-emerald-950",
+  error: "bg-[#FF5436]/10 border-[#FF5436]/55 text-[#141833]",
+  warning: "bg-[#FFB067]/20 border-[#FF5436]/35 text-[#141833]",
+  info: "bg-white border-[#141833]/15 text-[#141833]",
 };
 
 const INLINE_ICON_STYLES: Record<ToastTone, string> = {
-  success: "text-emerald-800",
-  error: "text-[#E85D3D]",
-  warning: "text-[#b84627]",
-  info: "text-[#1F2440]",
+  success: "text-[#10B981]",
+  error: "text-[#FF5436]",
+  warning: "text-[#C83218]",
+  info: "text-[#635BFF]",
 };
 
 /**
@@ -274,7 +274,7 @@ export function InlineToastBanner({
       role={isError ? "alert" : "status"}
       aria-live={isError ? "assertive" : "polite"}
       data-testid={dataTestId}
-      className={`tango-toast-enter border rounded-sm px-4 py-3 flex items-start justify-between gap-3 ${INLINE_BANNER_STYLES[tone]} ${className}`}
+      className={`tango-toast-enter border rounded-2xl px-4 py-3.5 flex items-start justify-between gap-3 ${INLINE_BANNER_STYLES[tone]} ${className}`}
     >
       <div className="flex items-start gap-2.5 min-w-0">
         <Icon

@@ -3,28 +3,40 @@
 @tailwind utilities;
 
 :root {
-  /* Core Tango Editorial Fintech Palette */
-  --tango-navy: #1F2440;
-  --tango-ink: #1F2440;
-  --tango-ivory: #FAF6F0;
-  --tango-alabaster: #FAF8F5;
+  /* Balanced Vibrant Fintech Palette */
+  --tango-midnight: #141833;
+  --tango-navy: #1B2147;
+  --tango-ink: #141833;
+  --tango-pearl: #FFFDF9;
+  --tango-ivory: #FFFDF9;
+  --tango-cream: #FFF6ED;
+  --tango-alabaster: #FAF7F2;
   --tango-surface: #FFFFFF;
-  --tango-coral: #E85D3D;
-  --tango-copper: #D14C2D;
-  --tango-peach: #F2B880;
-  --tango-slate: #6B7290;
-  --tango-mist: #A8ADC4;
-  --tango-beige: #E0D7C9;
-  --tango-emerald: #065F46;
+  --tango-coral: #FF5436;
+  --tango-copper: #E04022;
+  --tango-apricot: #FF9F5A;
+  --tango-peach: #FFB067;
+  --tango-iris: #635BFF;
+  --tango-mint: #10B981;
+  --tango-slate: #5E6687;
+  --tango-mist: #A5AED0;
+  --tango-beige: #EFE7DA;
+  --tango-emerald: #059669;
 
-  /* Hairlines, Elevations & Motion Curves */
-  --tango-border: rgba(31, 36, 64, 0.16);
-  --tango-border-strong: rgba(31, 36, 64, 0.28);
-  --tango-shadow-resting: 0 1px 2px rgba(31, 36, 64, 0.04),
-    0 1px 1px rgba(31, 36, 64, 0.02);
-  --tango-shadow-elevated: 0 10px 26px -10px rgba(31, 36, 64, 0.12),
-    0 2px 6px -2px rgba(31, 36, 64, 0.05);
-  --tango-shadow-vault: 0 14px 32px -12px rgba(31, 36, 64, 0.28);
+  /* 18px Bento Geometry, Elevations & Motion Curves */
+  --tango-radius-bento: 1.125rem;
+  --tango-radius-control: 0.75rem;
+  --tango-border: rgba(20, 24, 51, 0.1);
+  --tango-border-strong: rgba(20, 24, 51, 0.22);
+  --tango-shadow-resting:
+    0 1px 2px rgba(20, 24, 51, 0.04),
+    0 12px 30px -14px rgba(20, 24, 51, 0.08);
+  --tango-shadow-elevated:
+    0 6px 16px -4px rgba(20, 24, 51, 0.07),
+    0 22px 44px -16px rgba(99, 91, 255, 0.16);
+  --tango-shadow-vault:
+    0 22px 50px -16px rgba(16, 19, 43, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
   --tango-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 
   /* Font Stacks (CSP-safe local + metric-compatible system fallbacks) */
@@ -43,8 +55,8 @@ html {
 }
 
 body {
-  background-color: var(--tango-ivory);
-  color: var(--tango-navy);
+  background-color: var(--tango-pearl);
+  color: var(--tango-midnight);
   font-family: var(--font-sans);
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
@@ -52,30 +64,30 @@ body {
 }
 
 ::selection {
-  background-color: rgba(232, 93, 61, 0.18);
-  color: #1F2440;
+  background-color: rgba(255, 84, 54, 0.18);
+  color: #141833;
 }
 
-/* Editorial Display Typography Rhythm */
+/* Display Typography Rhythm */
 h1,
 h2,
 h3,
 .font-editorial {
   font-family: var(--font-editorial);
-  letter-spacing: -0.015em;
+  letter-spacing: -0.018em;
   text-wrap: balance;
 }
 
 h1 {
-  line-height: 1.08;
+  line-height: 1.06;
 }
 
 h2 {
-  line-height: 1.15;
+  line-height: 1.13;
 }
 
 h3 {
-  line-height: 1.22;
+  line-height: 1.2;
 }
 
 /* Strict Tabular Numerals for Monetary Amounts, Splits, Hashes & Ledger Rows */
@@ -95,103 +107,223 @@ pre {
   top: 0.75rem;
   left: 0.75rem;
   z-index: 100;
-  padding: 0.625rem 1rem;
-  background-color: #1F2440;
-  color: #FAF6F0;
-  border: 2px solid #E85D3D;
-  border-radius: 2px;
+  padding: 0.625rem 1.125rem;
+  background-color: #141833;
+  color: #FFFDF9;
+  border: 2px solid #FF5436;
+  border-radius: 9999px;
   font-family: var(--font-mono);
   font-size: 0.75rem;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   box-shadow: var(--tango-shadow-vault);
-  transform: translateY(-200%);
+  transform: translateY(-220%);
   transition: transform 150ms var(--tango-ease-out);
 }
 
 .tango-skip-link:focus,
 .tango-skip-link:focus-visible {
   transform: translateY(0);
-  outline: 2px solid #F2B880;
+  outline: 2px solid #FF9F5A;
   outline-offset: 2px;
 }
 
 /* Focus-Visible Accessibility Ring */
 :focus-visible {
-  outline: 2px solid #E85D3D;
+  outline: 2px solid #635BFF;
   outline-offset: 2px;
 }
 
-/* Subtle Tactile Button Press Physics & Form Polish */
+/* Tactile Button Press Physics & Form Polish */
 button:not(:disabled),
 .tango-btn-press {
   transition:
-    transform 130ms var(--tango-ease-out),
-    background-color 150ms ease,
-    border-color 150ms ease,
-    color 150ms ease,
-    box-shadow 150ms ease,
+    transform 160ms var(--tango-ease-out),
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    box-shadow 180ms var(--tango-ease-out),
     opacity 150ms ease;
 }
 
 button:not(:disabled):active,
 .tango-btn-press:not(:disabled):active {
-  transform: translateY(0.5px) scale(0.994);
+  transform: translateY(1px) scale(0.985);
 }
 
 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
 select,
 textarea {
+  border-radius: var(--tango-radius-control);
   transition:
-    border-color 150ms ease,
-    box-shadow 150ms ease,
-    background-color 150ms ease;
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    background-color 160ms ease;
 }
 
 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus,
 select:focus,
 textarea:focus {
-  border-color: #1F2440;
-  box-shadow: 0 0 0 3px rgba(232, 93, 61, 0.12);
+  border-color: #635BFF;
+  box-shadow: 0 0 0 3px rgba(99, 91, 255, 0.14);
 }
 
-/* Three-Tier Editorial Fintech Surface Hierarchy */
-.tango-card {
-  background-color: var(--tango-surface);
+/* Custom Range Slider Styling */
+input[type="range"].tango-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 8px;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #FF5436 0%, #635BFF 55%, #10B981 100%);
+  outline: none;
+}
+
+input[type="range"].tango-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  background: #FFFFFF;
+  border: 3px solid #141833;
+  box-shadow: 0 4px 12px rgba(20, 24, 51, 0.25);
+  cursor: pointer;
+  transition: transform 140ms var(--tango-ease-out);
+}
+
+input[type="range"].tango-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+
+input[type="range"].tango-slider::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  background: #FFFFFF;
+  border: 3px solid #141833;
+  box-shadow: 0 4px 12px rgba(20, 24, 51, 0.25);
+  cursor: pointer;
+}
+
+/* Balanced Vibrant Fintech Surface Hierarchy (18px Bento Cards & Aurora Meshes) */
+.tango-card,
+.tango-bento-card {
+  background: linear-gradient(180deg, #FFFFFF 0%, #FFFDF9 100%);
   border: 1px solid var(--tango-border);
-  border-radius: 2px;
+  border-radius: var(--tango-radius-bento);
   box-shadow: var(--tango-shadow-resting);
 }
 
-.tango-card-interactive {
-  background-color: var(--tango-surface);
+.tango-card-interactive,
+.tango-bento-interactive {
+  background: linear-gradient(180deg, #FFFFFF 0%, #FFFDF9 100%);
   border: 1px solid var(--tango-border);
-  border-radius: 2px;
+  border-radius: var(--tango-radius-bento);
   box-shadow: var(--tango-shadow-resting);
   transition:
-    border-color 180ms var(--tango-ease-out),
-    box-shadow 180ms var(--tango-ease-out),
-    transform 180ms var(--tango-ease-out);
+    border-color 220ms var(--tango-ease-out),
+    box-shadow 220ms var(--tango-ease-out),
+    transform 220ms var(--tango-ease-out);
 }
 
-.tango-card-interactive:hover {
-  border-color: var(--tango-border-strong);
+.tango-card-interactive:hover,
+.tango-bento-interactive:hover {
+  border-color: rgba(99, 91, 255, 0.28);
   box-shadow: var(--tango-shadow-elevated);
+  transform: translateY(-2px);
 }
 
-.tango-card-vault {
-  background-color: var(--tango-navy);
-  color: var(--tango-ivory);
-  border: 1px solid rgba(168, 173, 196, 0.26);
-  border-radius: 2px;
+.tango-card-vault,
+.tango-aurora-card {
+  background:
+    radial-gradient(85% 95% at 12% 10%, rgba(99, 91, 255, 0.3) 0%, transparent 58%),
+    radial-gradient(75% 85% at 90% 18%, rgba(255, 84, 54, 0.28) 0%, transparent 60%),
+    radial-gradient(70% 75% at 55% 100%, rgba(16, 185, 129, 0.2) 0%, transparent 65%),
+    linear-gradient(160deg, #181E42 0%, #11152E 100%);
+  color: #FFFDF9;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: var(--tango-radius-bento);
   box-shadow: var(--tango-shadow-vault);
 }
 
+.tango-aurora-section {
+  background:
+    radial-gradient(60% 80% at 10% 15%, rgba(99, 91, 255, 0.26) 0%, transparent 62%),
+    radial-gradient(55% 75% at 88% 20%, rgba(255, 84, 54, 0.24) 0%, transparent 64%),
+    radial-gradient(50% 70% at 50% 95%, rgba(16, 185, 129, 0.16) 0%, transparent 65%),
+    linear-gradient(165deg, #171C3F 0%, #10132B 100%);
+  color: #FFFDF9;
+}
+
+.tango-pearl-mesh {
+  background:
+    radial-gradient(55% 65% at 14% 12%, rgba(255, 159, 90, 0.16) 0%, transparent 62%),
+    radial-gradient(50% 60% at 88% 18%, rgba(99, 91, 255, 0.11) 0%, transparent 62%),
+    radial-gradient(45% 55% at 65% 88%, rgba(16, 185, 129, 0.09) 0%, transparent 65%),
+    linear-gradient(180deg, #FFFDF9 0%, #FFF8F0 100%);
+}
+
+.tango-glass {
+  background: rgba(255, 253, 249, 0.92);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(20, 24, 51, 0.1);
+}
+
+.tango-glass-dark {
+  background: rgba(255, 255, 255, 0.07);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
 .tango-surface-warm {
-  background-color: var(--tango-alabaster);
-  border: 1px solid var(--tango-beige);
-  border-radius: 2px;
+  background: linear-gradient(145deg, #FFFDF9 0%, #FFF4E8 100%);
+  border: 1px solid rgba(255, 84, 54, 0.15);
+  border-radius: var(--tango-radius-bento);
+}
+
+.tango-btn-coral {
+  background: linear-gradient(135deg, #FF5436 0%, #F03E20 100%);
+  color: #FFFDF9;
+  border-radius: var(--tango-radius-control);
+  box-shadow: 0 8px 20px -6px rgba(255, 84, 54, 0.45);
+}
+
+.tango-btn-coral:hover {
+  background: linear-gradient(135deg, #FF6448 0%, #E03518 100%);
+  box-shadow: 0 12px 26px -6px rgba(255, 84, 54, 0.55);
+  transform: translateY(-1px);
+}
+
+/* Kinetic Money-Flow SVG Stroke Animation */
+@keyframes tango-flow-stroke {
+  from {
+    stroke-dashoffset: 36;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.tango-flow-dash {
+  stroke-dasharray: 6 6;
+  animation: tango-flow-stroke 1.35s linear infinite;
+}
+
+@keyframes tango-float-gentle {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.tango-float {
+  animation: tango-float-gentle 4.2s ease-in-out infinite;
 }
 
 /* Warm Skeleton Shimmer Utility */
@@ -207,13 +339,13 @@ textarea:focus {
 .tango-skeleton {
   background: linear-gradient(
     90deg,
-    #EAE3D7 0%,
-    #FAF8F5 50%,
-    #EAE3D7 100%
+    #F0E8DC 0%,
+    #FFFDF9 50%,
+    #F0E8DC 100%
   );
   background-size: 200% 100%;
   animation: tango-shimmer 1.6s ease-in-out infinite;
-  border-radius: 2px;
+  border-radius: 0.75rem;
 }
 
 /* Modal, Drawer & Toast Micro-Transitions */
@@ -229,7 +361,7 @@ textarea:focus {
 @keyframes tango-modal-scale-in {
   from {
     opacity: 0;
-    transform: translateY(6px) scale(0.975);
+    transform: translateY(8px) scale(0.97);
   }
   to {
     opacity: 1;
@@ -262,7 +394,7 @@ textarea:focus {
 @keyframes tango-toast-slide-up {
   from {
     opacity: 0;
-    transform: translateY(8px) scale(0.985);
+    transform: translateY(10px) scale(0.98);
   }
   to {
     opacity: 1;
@@ -275,25 +407,25 @@ textarea:focus {
 }
 
 .tango-modal-enter {
-  animation: tango-modal-scale-in 180ms var(--tango-ease-out) both;
+  animation: tango-modal-scale-in 200ms var(--tango-ease-out) both;
 }
 
 .tango-drawer-enter-right {
-  animation: tango-drawer-slide-in-right 210ms var(--tango-ease-out) both;
+  animation: tango-drawer-slide-in-right 220ms var(--tango-ease-out) both;
 }
 
 .tango-drawer-enter-top {
-  animation: tango-drawer-slide-in-top 170ms var(--tango-ease-out) both;
+  animation: tango-drawer-slide-in-top 180ms var(--tango-ease-out) both;
 }
 
 .tango-toast-enter {
-  animation: tango-toast-slide-up 180ms var(--tango-ease-out) both;
+  animation: tango-toast-slide-up 190ms var(--tango-ease-out) both;
 }
 
 /* Refined Custom Scrollbars */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #C7BFAF transparent;
+  scrollbar-color: #C7C1B4 transparent;
 }
 
 *::-webkit-scrollbar {
@@ -306,15 +438,15 @@ textarea:focus {
 }
 
 *::-webkit-scrollbar-thumb {
-  background-color: #C7BFAF;
+  background-color: #C7C1B4;
   border-radius: 9999px;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background-color: #6B7290;
+  background-color: #635BFF;
 }
 
-/* Print Styles for Draft Invoices, Ledger Extracts & Séquestre Agreements */
+/* Print Styles for Proforma Invoices, Ledger Extracts & Séquestre Agreements */
 @media print {
   @page {
     margin: 14mm;
@@ -322,12 +454,13 @@ textarea:focus {
 
   body {
     background: #FFFFFF !important;
-    color: #1F2440 !important;
+    color: #141833 !important;
     font-size: 11pt;
   }
 
   [data-shell-chrome="true"],
   [data-testid="demo-environment-banner"],
+  [data-testid="test-mode-workspace-bar"],
   .no-print,
   header,
   footer,
@@ -343,9 +476,10 @@ textarea:focus {
   }
 
   [data-testid="draft-invoice-preview-sheet"],
-  .tango-card {
+  .tango-card,
+  .tango-bento-card {
     box-shadow: none !important;
-    border-color: #1F2440 !important;
+    border-color: #141833 !important;
   }
 
   [data-testid="draft-invoice-watermark"] {
@@ -379,7 +513,9 @@ textarea:focus {
   }
 
   button:not(:disabled):active,
-  .tango-btn-press:not(:disabled):active {
+  .tango-btn-press:not(:disabled):active,
+  .tango-card-interactive:hover,
+  .tango-bento-interactive:hover {
     transform: none !important;
   }
 }

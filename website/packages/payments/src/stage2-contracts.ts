@@ -21,7 +21,20 @@ export class DecisionBlockedProviderError extends Error {
 
 // -----------------------------------------------------------------------------
 // 1. Provider-Neutral Payment Execution DTOs (Zero `scenario` fields!)
+// Selected launch PSP: Lemonway (ACPR-licensed Payment Institution, CIB 16568).
+// Live/sandbox adapters remain fail-closed behind D-PSP-001 until signed contract,
+// REGAFI PSP-agent registration, and provider credentials are supplied.
 // -----------------------------------------------------------------------------
+
+export const SELECTED_LAUNCH_PSP_PROVIDER = "lemonway" as const;
+
+export interface BankTransferInstructions {
+  iban: string;
+  bic: string;
+  beneficiaryName: string;
+  reference: string;
+  bankName?: string | null;
+}
 
 export type ProductionPaymentRail =
   | "CARD_CB"
@@ -52,12 +65,28 @@ export interface CreateHostedCheckoutIntentInput {
   hostedCancelUrl: string;
   payerEmail: string;
   payeeProviderAccountId: string;
+  /** Optional payer-side wallet/account ID (for wallet-based PSPs such as Lemonway). */
+  payerProviderAccountId?: string | null;
+  /** Optional segregated escrow/cantonment wallet ID holding funds until milestone release. */
+  escrowWalletId?: string | null;
+  /** Optional unearned client fee share (TTC cents) included in the upfront deposit. */
+  clientFeeTtcCents?: number;
+  /** Real end-user client IP forwarded as Lemonway `PSU-IP-Address`. */
+  psuIp?: string;
+  /** Real end-user User-Agent forwarded as Lemonway `PSU-User-Agent`. */
+  psuUserAgent?: string;
 }
 
 export interface ProviderDispatchOutcome {
   providerReference: string | null;
+  /** Secondary provider reference(s) for multi-leg settlements (e.g., P2P + SC fee refs). */
+  secondaryProviderReference?: string | null;
   attemptStatus: ProviderAttemptStatus;
   hostedRedirectUrl: string | null;
+  /** Populated for SEPA Credit Transfer / Virtual IBAN pay-ins where the client wires funds. */
+  bankTransferInstructions?: BankTransferInstructions | null;
+  /** Observed non-refundable PSP processing fee in cents when reported synchronously. */
+  observedPspFeeCents?: number | null;
   failureClassification: FailureClassification;
   failureMessage: string | null;
   providerMandateRef?: string | null;
@@ -71,8 +100,16 @@ export interface DispatchPayoutInstructionInput {
   amountCents: number;
   currency: "EUR";
   payeeProviderAccountId: string;
+  /** Segregated escrow wallet from which the 2-step P2P transfer + SEPA Money-Out originates. */
+  escrowWalletId?: string | null;
+  /** Earned platform commission (TTC cents) transferred atomically to Tango's fee wallet on release. */
+  platformFeeCents?: number;
+  /** Destination platform commission wallet ID (e.g., Lemonway SC fee wallet). */
+  feeWalletId?: string | null;
   idempotencyKey: string;
   requestFingerprint: string;
+  psuIp?: string;
+  psuUserAgent?: string;
 }
 
 export interface DispatchRefundInstructionInput {
@@ -80,10 +117,19 @@ export interface DispatchRefundInstructionInput {
   sequestreId: string;
   milestoneId: string;
   originalPaymentProviderRef: string;
+  /** Net refund amount returned to the client (gross funded minus nonRefundablePspFeeCents). */
   amountCents: number;
+  /** Actual non-refundable PSP commission retained/deducted per CGU (default 0). */
+  nonRefundablePspFeeCents?: number;
+  /** Segregated escrow wallet holding the funds to be refunded. */
+  escrowWalletId?: string | null;
+  /** Destination merchant wallet (e.g., Lemonway SC) receiving the swept non-refundable PSP fee. */
+  feeWalletId?: string | null;
   currency: "EUR";
   idempotencyKey: string;
   requestFingerprint: string;
+  psuIp?: string;
+  psuUserAgent?: string;
 }
 
 export interface CancelOrVoidPaymentInput {
@@ -111,6 +157,8 @@ export interface ProviderNeutralPaymentAdapter {
   lookupAttemptOutcome(params: {
     idempotencyKey: string;
     providerReference: string | null;
+    attemptKind?: "FUNDING" | "RELEASE" | "REFUND";
+    escrowWalletId?: string | null;
   }): Promise<ProviderDispatchOutcome>;
 }
 
@@ -663,3 +711,22 @@ export function computeWebhookRejectionId(
 export function mapRailFromMethod(method: "CARD" | "SEPA_TRANSFER"): PaymentRail {
   return method === "CARD" ? "SIMULATED_CARD" : "SIMULATED_SEPA";
 }
+
+/**
+ * Minimal Lemonway REST v2 POST webhook notification envelope scaffold.
+ * Used as a typed boundary for the future D-PSP-001 Lemonway adapter; live verification
+ * requires an authenticated signature/secret header and authoritative state fetch.
+ */
+export const lemonwayWebhookNotificationSchema = z.object({
+  NotifCategory: z.union([z.string(), z.number()]).optional(),
+  EventId: z.string().min(1).optional(),
+  IdTransaction: z.union([z.string(), z.number()]).optional(),
+  ExtId: z.string().optional(),
+  Status: z.union([z.string(), z.number()]).optional(),
+  Amount: z.string().optional(),
+  Date: z.union([z.string(), z.number()]).optional(),
+});
+
+export type LemonwayWebhookNotification = z.infer<
+  typeof lemonwayWebhookNotificationSchema
+>;

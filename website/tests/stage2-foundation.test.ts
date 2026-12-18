@@ -18,6 +18,7 @@ import {
 import {
   buildImmutableFeeQuoteSnapshot,
   buildProductionFundingJournalLines,
+  buildProductionRefundJournalLines,
   buildProductionReleaseJournalLines,
   validateProductionBalancedJournalLines,
 } from "@tango/ledger";
@@ -743,48 +744,122 @@ describe("Stage 2 Suite 5: PostgreSQL Immutability Triggers, CHART_V2 Fee Vector
   it("enforces DB immutability triggers on ledger_transactions, ledger_entries, and fee_quotes, validates exact CHART_V2 cent vectors, and resolves reconciliation variances via Maker/Checker compensating journals", async () => {
     const harness = await createIsolatedStage2TestHarness();
     try {
-      // 1. Verify expected-cent CHART_V2 fee & VAT vectors
-      // Vector A: Client-borne on €10,000 Proven 2.9% = €290 HT + €58 VAT (20%) = €348 TTC
-      const quoteClient = buildImmutableFeeQuoteSnapshot({
-        principalBaseCents: 1_000_000,
-        estimatedFeeHtCents: 29_000,
-        relationshipTier: "PROVEN",
-        tierEvidenceSummary: "1 prior clean séquestre",
-        feeBearer: "CLIENT",
+      // 1. Verify expected-cent CHART_V2 fee & VAT vectors under RC-FLAT-490-HT-V1
+      // Vector C: €3,600 M1 SPLIT_50_50 = €176.40 HT + €35.28 VAT (20%) = €211.68 TTC (€105.84 each)
+      const quoteSplit = buildImmutableFeeQuoteSnapshot({
+        principalBaseCents: 360_000,
+        estimatedFeeHtCents: 17_640,
+        relationshipTier: "NEW",
+        tierEvidenceSummary: "flat_490bps_ht_min_900c_per_milestone",
+        feeBearer: "SPLIT_50_50",
         vatRateBps: 2_000,
         feeCollectionEnabled: true,
       });
-      expect(quoteClient.feeHtCents).toBe(29_000);
-      expect(quoteClient.vatCents).toBe(5_800);
-      expect(quoteClient.feeTtcCents).toBe(34_800);
-      expect(quoteClient.grossClientChargeCents).toBe(1_034_800);
-      expect(quoteClient.netFreelancerSettlementCents).toBe(1_000_000);
+      expect(quoteSplit.rateCardVersion).toBe("RC-FLAT-490-HT-V1");
+      expect(quoteSplit.feeHtCents).toBe(17_640);
+      expect(quoteSplit.vatCents).toBe(3_528);
+      expect(quoteSplit.feeTtcCents).toBe(21_168);
+      expect(quoteSplit.clientFeeShareTtcCents).toBe(10_584);
+      expect(quoteSplit.freelancerFeeShareTtcCents).toBe(10_584);
+      expect(quoteSplit.grossClientChargeCents).toBe(370_584);
+      expect(quoteSplit.netFreelancerSettlementCents).toBe(349_416);
 
-      const clientFundLines = buildProductionFundingJournalLines({
-        securedPrincipalCents: 1_000_000,
-        clientFeeHtCents: quoteClient.feeHtCents,
-        clientVatCents: quoteClient.vatCents,
+      // Funding MUST defer client fee (zero revenue or VAT recognized at funding!)
+      const splitFundLines = buildProductionFundingJournalLines({
+        securedPrincipalCents: 360_000,
+        clientFeeTtcCents: quoteSplit.clientFeeShareTtcCents,
+        observedPspFeeCents: 4_100,
         feeCollectionApproved: true,
       });
+      expect(
+        splitFundLines.some(
+          (l) =>
+            l.accountCode === "TANGO_FEE_REVENUE_HT" ||
+            l.accountCode === "FR_VAT_COLLECTED_PAYABLE"
+        )
+      ).toBe(false);
+      expect(
+        splitFundLines.find((l) => l.accountCode === "DEFERRED_CLIENT_FEE_LIABILITY")
+      ).toEqual({
+        accountCode: "DEFERRED_CLIENT_FEE_LIABILITY",
+        direction: "CREDIT",
+        amountCents: 10_584,
+      });
       expect(() =>
-        validateProductionBalancedJournalLines(clientFundLines, {
-          feeCollectionApproved: true,
+        validateProductionBalancedJournalLines(splitFundLines, {
+          feeCollectionApproved: false,
         })
-      ).not.toThrow();
+      ).toThrow();
 
-      // Vector B: Freelancer-borne on €10,000 Trusted 1.9% = €190 HT + €38 VAT = €228 TTC -> €9,772 net payout
+      // Release recognizes BOTH deferred client fee & deducted freelancer fee into revenue + VAT
+      const splitReleaseLines = buildProductionReleaseJournalLines({
+        releasedPrincipalCents: 360_000,
+        clientFeeHtCents: quoteSplit.clientFeeShareHtCents,
+        clientVatCents: quoteSplit.clientVatShareCents,
+        freelancerFeeHtCents: quoteSplit.freelancerFeeShareHtCents,
+        freelancerVatCents: quoteSplit.freelancerVatShareCents,
+        feeCollectionApproved: true,
+      });
+      expect(
+        splitReleaseLines.find((l) => l.accountCode === "TANGO_FEE_REVENUE_HT")?.amountCents
+      ).toBe(17_640);
+      expect(
+        splitReleaseLines.find((l) => l.accountCode === "FR_VAT_COLLECTED_PAYABLE")
+          ?.amountCents
+      ).toBe(3_528);
+      // Verify hold & liabilities zero out cleanly after fund + release
+      const netAcct = (
+        all: typeof splitFundLines,
+        code: string,
+        normal: "DEBIT" | "CREDIT"
+      ) =>
+        all
+          .filter((l) => l.accountCode === code)
+          .reduce(
+            (acc, l) =>
+              acc + (l.direction === normal ? l.amountCents : -l.amountCents),
+            0
+          );
+      const fundPlusRelease = [...splitFundLines, ...splitReleaseLines];
+      expect(netAcct(fundPlusRelease, "PSP_SAFEGUARDED_PRINCIPAL_HOLD", "DEBIT")).toBe(0);
+      expect(netAcct(fundPlusRelease, "SEQUESTRE_PRINCIPAL_LIABILITY", "CREDIT")).toBe(0);
+      expect(netAcct(fundPlusRelease, "DEFERRED_CLIENT_FEE_LIABILITY", "CREDIT")).toBe(0);
+      expect(netAcct(fundPlusRelease, "TANGO_FEE_RECEIVABLE", "DEBIT")).toBe(21_168);
+
+      // Refund of SPLIT_50_50 milestone minus €41.00 non-refundable PSP fee -> €0 revenue, €0 VAT, €0 net expense
+      const splitRefundLines = buildProductionRefundJournalLines({
+        refundedPrincipalCents: 360_000,
+        refundedClientFeeTtcCents: 10_584,
+        nonRefundablePspFeeCents: 4_100,
+        feeCollectionApproved: true,
+      });
+      expect(
+        splitRefundLines.some(
+          (l) =>
+            l.accountCode === "TANGO_FEE_REVENUE_HT" ||
+            l.accountCode === "FR_VAT_COLLECTED_PAYABLE"
+        )
+      ).toBe(false);
+      const fundPlusRefund = [...splitFundLines, ...splitRefundLines];
+      expect(netAcct(fundPlusRefund, "PSP_SAFEGUARDED_PRINCIPAL_HOLD", "DEBIT")).toBe(0);
+      expect(netAcct(fundPlusRefund, "SEQUESTRE_PRINCIPAL_LIABILITY", "CREDIT")).toBe(0);
+      expect(netAcct(fundPlusRefund, "DEFERRED_CLIENT_FEE_LIABILITY", "CREDIT")).toBe(0);
+      expect(netAcct(fundPlusRefund, "PSP_PROCESSING_FEE_EXPENSE", "DEBIT")).toBe(0);
+      expect(netAcct(fundPlusRefund, "PSP_SETTLEMENT_CLEARING", "CREDIT")).toBe(0);
+
+      // Vector D: Freelancer-borne on €10,000 flat 4.9% = €490 HT + €98 VAT = €588 TTC -> €9,412 net payout
       const quoteFreelancer = buildImmutableFeeQuoteSnapshot({
         principalBaseCents: 1_000_000,
-        estimatedFeeHtCents: 19_000,
+        estimatedFeeHtCents: 49_000,
         relationshipTier: "TRUSTED",
-        tierEvidenceSummary: "3+ clean séquestres",
+        tierEvidenceSummary: "flat_490bps_ht_min_900c_per_milestone",
         feeBearer: "FREELANCER",
         vatRateBps: 2_000,
         feeCollectionEnabled: true,
       });
-      expect(quoteFreelancer.feeHtCents).toBe(19_000);
-      expect(quoteFreelancer.vatCents).toBe(3_800);
-      expect(quoteFreelancer.netFreelancerSettlementCents).toBe(977_200);
+      expect(quoteFreelancer.feeHtCents).toBe(49_000);
+      expect(quoteFreelancer.vatCents).toBe(9_800);
+      expect(quoteFreelancer.netFreelancerSettlementCents).toBe(941_200);
 
       const flReleaseLines = buildProductionReleaseJournalLines({
         releasedPrincipalCents: 1_000_000,
@@ -798,9 +873,9 @@ describe("Stage 2 Suite 5: PostgreSQL Immutability Triggers, CHART_V2 Fee Vector
         })
       ).not.toThrow();
 
-      // Vector C: 50/50 split odd-cent TTC rounding (feeHt = 30,001, vatRateBps = 0 -> 30,001 TTC -> 15,000 freelancer + 15,001 client)
+      // Odd-cent TTC rounding (feeHt = 30,001, vatRateBps = 0 -> 15,000 freelancer + 15,001 client)
       const quoteOddSplit = buildImmutableFeeQuoteSnapshot({
-        principalBaseCents: 1_034_518,
+        principalBaseCents: 612_265,
         estimatedFeeHtCents: 30_001,
         relationshipTier: "PROVEN",
         tierEvidenceSummary: "Odd-cent rounding vector",
@@ -811,10 +886,6 @@ describe("Stage 2 Suite 5: PostgreSQL Immutability Triggers, CHART_V2 Fee Vector
       expect(quoteOddSplit.feeTtcCents).toBe(30_001);
       expect(quoteOddSplit.freelancerFeeShareTtcCents).toBe(15_000);
       expect(quoteOddSplit.clientFeeShareTtcCents).toBe(15_001);
-      expect(
-        quoteOddSplit.freelancerFeeShareTtcCents +
-          quoteOddSplit.clientFeeShareTtcCents
-      ).toBe(quoteOddSplit.feeTtcCents);
 
       // 2. PostgreSQL immutability triggers block UPDATE on ledger_transactions, ledger_entries, fee_quotes and DELETE on live records
       const fx = await createAcceptedSequestreFixture(harness, 10_000);
@@ -996,6 +1067,63 @@ describe("Stage 2 Suite 5: PostgreSQL Immutability Triggers, CHART_V2 Fee Vector
 
       const auditHealth = await harness.stage2.runGlobalLedgerInvariantAudit();
       expect(auditHealth.healthy).toBe(true);
+
+      // 4. Verify RC-FLAT-490-HT-V1 fee quote stores per-milestone tranche breakdown
+      const [fqRow] = await harness.db
+        .select()
+        .from(feeQuotes)
+        .where(eq(feeQuotes.id, intent.feeQuoteId));
+      expect(fqRow?.rateCardVersion).toBe("RC-FLAT-490-HT-V1");
+      expect(fqRow?.trancheBreakdownJson).toHaveLength(1);
+      expect(fqRow?.trancheBreakdownJson?.[0]?.milestoneId).toBe(fx.milestones[0]!.id);
+      expect(fqRow?.trancheBreakdownJson?.[0]?.feeHtCents).toBe(
+        Math.max(900, Math.round((fx.m1Cents * 490) / 10_000))
+      );
+
+      // 5. Verify multi-source refund deducts nonRefundablePspFeeCents and retires full milestone balance
+      const pspCommissionCents = 4_100;
+      const refundRes = await harness.stage2.createMultiSourceRefundInstructions({
+        sequestreId: fx.sequestreId,
+        milestoneId: fx.milestones[0]!.id,
+        totalRefundCents: fx.m1Cents,
+        nonRefundablePspFeeCents: pspCommissionCents,
+        idempotencyKeyPrefix: "idem_ref_psp_deduct_01",
+      });
+      expect(refundRes.nonRefundablePspFeeCents).toBe(pspCommissionCents);
+      expect(refundRes.netClientRefundCents).toBe(fx.m1Cents - pspCommissionCents);
+      expect(refundRes.dispatchedLegs).toHaveLength(1);
+      expect(refundRes.dispatchedLegs[0]?.amountCents).toBe(
+        fx.m1Cents - pspCommissionCents
+      );
+      expect(refundRes.dispatchedLegs[0]?.nonRefundablePspFeeCents).toBe(
+        pspCommissionCents
+      );
+
+      const refBody = JSON.stringify({
+        eventId: "evt_ref_psp_deduct_01",
+        eventType: "refund.succeeded",
+        environment: "simulated",
+        providerReference: refundRes.dispatchedLegs[0]!.providerReference,
+        sequestreId: fx.sequestreId,
+        milestoneId: fx.milestones[0]!.id,
+        amountCents: fx.m1Cents - pspCommissionCents,
+        currency: "EUR",
+        occurredAtIso: new Date().toISOString(),
+      });
+      await harness.stage2.ingestAndProcessCanonicalWebhook({
+        rawBody: refBody,
+        signatureHeader: signWebhookWithKeyId({
+          rawBody: refBody,
+          secret: harness.runtime.config.PSP_WEBHOOK_SECRET,
+        }),
+      });
+
+      const [ms1Refunded] = await harness.db
+        .select()
+        .from(milestones)
+        .where(eq(milestones.id, fx.milestones[0]!.id));
+      expect(ms1Refunded?.status).toBe("REFUNDED");
+      expect(ms1Refunded?.refundedCents).toBe(fx.m1Cents);
     } finally {
       harness.cleanup();
     }

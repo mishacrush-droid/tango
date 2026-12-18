@@ -50,9 +50,11 @@ test.describe.serial("Tango Launch E2E — Public Brand Parity, Isolated Sandbox
     const sitemapXml = await sitemapRes.text();
     expect(sitemapXml).toContain("/en/faq");
     expect(sitemapXml).toContain("/mentions-legales");
+    expect(sitemapXml).toContain("/cgu");
+    expect(sitemapXml).toContain("/en/terms");
   });
 
-  test("Journey 02: Official Séquestre fee calculator (Free <=€1k, €12k 30% acompte, Trusted cap)", async ({
+  test("Journey 02: Official flat 4.9% HT fee calculator (min €9 HT/milestone, no free tier, uncapped)", async ({
     page,
   }) => {
     await page.goto("/tarifs");
@@ -60,15 +62,19 @@ test.describe.serial("Tango Launch E2E — Public Brand Parity, Isolated Sandbox
 
     await page.getByTestId("preset-12k-acompte").click();
     await expect(page.getByTestId("calc-estimated-fee")).toContainText("588");
+    await expect(page.getByTestId("calc-estimated-fee-ttc")).toContainText("705,60");
     await expect(page.getByTestId("calc-initial-principal")).toContainText(
       "3\u202f600"
     );
 
-    await page.getByTestId("preset-free-950").click();
-    await expect(page.getByTestId("calc-estimated-fee")).toContainText("0,00");
+    await page.getByTestId("preset-min-300").click();
+    await expect(page.getByTestId("calc-estimated-fee")).toContainText("18,00");
 
-    await page.getByTestId("preset-trusted-cap").click();
-    await expect(page.getByTestId("calc-estimated-fee")).toContainText("990");
+    await page.getByTestId("preset-1000-audit").click();
+    await expect(page.getByTestId("calc-estimated-fee")).toContainText("49,00");
+
+    await page.getByTestId("preset-60k-uncapped").click();
+    await expect(page.getByTestId("calc-estimated-fee")).toContainText("2\u202f940");
   });
 
   test("Journey 03: Pilot cohort signup with explicit RGPD consent check", async ({

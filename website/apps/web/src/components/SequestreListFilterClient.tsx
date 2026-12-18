@@ -106,11 +106,11 @@ export function SequestreListFilterClient({
   return (
     <div className="space-y-5">
       {/* Search, Sort & Status Filter Bar */}
-      <div className="bg-white border border-[#1F2440]/20 p-4 rounded-sm space-y-3.5 shadow-sm">
+      <div className="tango-bento-card p-5 space-y-3.5">
         <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
           <div className="relative flex-1 max-w-md">
             <Search
-              className="w-4 h-4 text-[#6B7290] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              className="w-4 h-4 text-[#5E6687] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
             />
             <input
@@ -120,10 +120,10 @@ export function SequestreListFilterClient({
               onChange={(e) => setQuery(e.target.value)}
               placeholder={
                 isFr
-                  ? "Rechercher par titre de projet ou client..."
+                  ? "Rechercher par titre ou client..."
                   : "Search by project title or client..."
               }
-              className="w-full pl-9 pr-8 py-2 border border-[#1F2440]/30 text-sm rounded-sm"
+              className="w-full pl-10 pr-8 py-2 border border-[#141833]/20 text-sm rounded-full"
             />
             {query && (
               <button
@@ -148,7 +148,7 @@ export function SequestreListFilterClient({
               aria-label={isFr ? "Trier les séquestres" : "Sort agreements"}
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortKey)}
-              className="px-3 py-2 border border-[#1F2440]/25 text-xs font-mono bg-white rounded-sm"
+              className="px-3.5 py-2 border border-[#141833]/20 text-xs font-mono bg-white rounded-full"
             >
               <option value="RECENT">
                 {isFr ? "Tri : Activité récente" : "Sort: Recent activity"}
@@ -163,7 +163,7 @@ export function SequestreListFilterClient({
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-2 pt-2 border-t border-[#1F2440]/10">
+        <div className="flex flex-wrap gap-2 pt-2 border-t border-[#141833]/10">
           {tabDefinitions.map((tab) => {
             const count = countsByTab[tab.id] ?? 0;
             const active = statusFilter === tab.id;
@@ -172,20 +172,20 @@ export function SequestreListFilterClient({
                 key={tab.id}
                 type="button"
                 onClick={() => setStatusFilter(tab.id)}
-                className={`tango-btn-press inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-mono tabular-nums rounded-sm border transition-colors ${
+                className={`tango-btn-press inline-flex items-center gap-1.5 px-3 py-1 text-xs font-mono tabular-nums rounded-full border transition-colors ${
                   active
-                    ? "bg-[#1F2440] text-[#FAF6F0] border-[#1F2440]"
+                    ? "bg-[#141833] text-white border-[#141833]"
                     : count === 0 && tab.id !== "ALL"
-                      ? "bg-[#FAF6F0]/60 text-[#6B7290] border-[#1F2440]/10 hover:border-[#1F2440]/30"
-                      : "bg-white text-[#1F2440] border-[#1F2440]/20 hover:border-[#1F2440]"
+                      ? "bg-[#FFF6ED]/60 text-[#5E6687] border-[#141833]/10 hover:border-[#141833]/30"
+                      : "bg-white text-[#141833] border-[#141833]/15 hover:border-[#141833]/45"
                 }`}
               >
                 <span>{tab.label}</span>
                 <span
-                  className={`text-[10px] px-1.5 py-0.2 rounded-sm ${
+                  className={`text-[10px] px-1.5 py-0.2 rounded-full ${
                     active
-                      ? "bg-white/15 text-[#F2B880]"
-                      : "bg-[#FAF6F0] text-[#6B7290]"
+                      ? "bg-white/15 text-[#FFB067]"
+                      : "bg-[#FFF6ED] text-[#5E6687]"
                   }`}
                 >
                   {count}
@@ -227,7 +227,7 @@ export function SequestreListFilterClient({
             return (
               <div
                 key={item.id}
-                className="bg-white border border-[#1F2440]/20 hover:border-[#1F2440]/45 p-5 rounded-sm shadow-sm transition-colors flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                className="tango-bento-interactive p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
               >
                 <div className="space-y-1.5 min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -283,9 +283,7 @@ export function SequestreListFilterClient({
                     </span>
                     <span aria-hidden="true">·</span>
                     <span className="font-mono tabular-nums">
-                      {isFr
-                        ? `Palier ${item.relationshipTier}`
-                        : `Tier ${item.relationshipTier}`}
+                      {isFr ? "4,9 % HT / jalon" : "4.9% HT / milestone"}
                     </span>
                     {item.milestoneTotalCount !== undefined && (
                       <>
@@ -326,7 +324,7 @@ export function SequestreListFilterClient({
                       {formatEurCents(item.totalAmountCents, locale)}
                     </div>
                     <div className="font-mono tabular-nums text-[11px] text-[#6B7290]">
-                      {isFr ? "Estimation frais :" : "Est. fee:"}{" "}
+                      {isFr ? "Frais estimés HT :" : "Est. fee HT:"}{" "}
                       {formatEurCents(item.estimatedFeeCents, locale)}
                     </div>
                   </div>
@@ -345,7 +343,7 @@ export function SequestreListFilterClient({
                         />
                         <Link
                           href={`/s/${item.demoClientToken}`}
-                          className="tango-btn-press inline-flex items-center gap-1 px-3 py-2 text-xs font-mono border border-[#1F2440]/30 hover:border-[#1F2440] hover:bg-[#FAF6F0] rounded-sm"
+                          className="tango-btn-press inline-flex items-center gap-1 px-3.5 py-2 text-xs font-mono border border-[#141833]/20 hover:border-[#141833] hover:bg-[#FFF6ED] rounded-full"
                         >
                           <span>{isFr ? "Lien Client" : "Client Link"}</span>
                           <ExternalLink
@@ -357,7 +355,7 @@ export function SequestreListFilterClient({
                     )}
                     <Link
                       href={`/app/sequestres/${item.id}`}
-                      className="tango-btn-press px-4 py-2 bg-[#1F2440] hover:bg-[#E85D3D] text-[#FAF6F0] text-xs font-mono uppercase rounded-sm transition-colors"
+                      className="tango-btn-press px-4 py-2 bg-[#141833] hover:bg-[#FF5436] text-white text-xs font-mono uppercase rounded-full transition-colors"
                     >
                       {isFr ? "Détail →" : "Open →"}
                     </Link>
